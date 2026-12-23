@@ -8,34 +8,32 @@ from functools import lru_cache
 import numpy as np
 from paths import D
 
-Z, UNIT, K, SIDE = 15, 4096, 2, 2 ** 13
+Z, HALF, K, SIDE = 15, 2048, 2, 2 ** 13          # places are kept in steps of 1/2048 of a square: half a metre
 PACK = [{"id": lzma.FILTER_LZMA2, "preset": 9, "dict_size": 1 << 23, "lc": 0, "lp": 0, "pb": 0}]
 LOCK = threading.Lock()
 
 
 @lru_cache(1)
 def book():
-    fh = open(os.path.join(D, "buildings.bin"), "rb"); m = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ); n = int(np.frombuffer(m, "<i8", 1, len(m) - 8)[0])
-    ix = np.frombuffer(m, "<i8", n * 5, len(m) - 8 - n * 40).reshape(n, 5).copy(); return m, ix, len(m) - 8 - n * 40
+    with open(os.path.join(D, "buildings.bin"), "rb") as fh: m = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+    k, n, end = np.frombuffer(m, "<i4", 3, len(m) - 12).tolist(); return m, np.frombuffer(m, "<i4", k * 3, end).reshape(k, 3).copy(), np.r_[np.frombuffer(m, "<i4", n * 5, end + k * 12).reshape(n, 5), [[0, 0, 0, 0, end]]]
 
 
 @lru_cache(4)
-def square(key):
-    """One square of zoom 13 -> where each of its 16 parts starts, rectangles (x, y, half sizes, angle, height), outlines."""
-    m, ix, end = book(); i = int(np.searchsorted(ix[:, 0], key))
-    if i == len(ix) or ix[i, 0] != key: return None
-    _, n, k, p, a = ix[i].tolist(); b = lzma.decompress(m[a:int(ix[i + 1, 4]) if i + 1 < len(ix) else end], format=lzma.FORMAT_RAW, filters=PACK); at = 0
+def block(g):
+    """Some squares of zoom 13 -> where each of their 16 parts starts, rectangles (x, y, half sizes, angle, height), outlines."""
+    m, _, B = book(); q, n, k, p, a = B[g].tolist(); b = lzma.decompress(m[a:int(B[g + 1, 4])], format=lzma.FORMAT_RAW, filters=PACK); at = 0; q *= 16
     def col(c, t="u1"):
         nonlocal at
         a = np.frombuffer(b, t, c, at); at += a.nbytes; return a
     two = lambda c: (lambda l, h: l.astype(np.int32) | h.astype(np.int32) << 8)(col(c), col(c))
-    s = np.r_[0, np.cumsum(col(16, "<u4"), dtype=np.int64)]; d = two(n) | col(n).astype(np.int32) << 16
+    s = np.r_[0, np.cumsum(col(q, "<u4"), dtype=np.int64)]; d = two(n) | col(n).astype(np.int32) << 16
     c = np.cumsum(d); f = s[:-1][np.diff(s) > 0]; c -= np.repeat((c - d)[f], np.diff(s)[np.diff(s) > 0])                  # counted from the start of each part
-    R = np.stack([c % UNIT, c // UNIT * 64 + col(n), *(col(n) for _ in range(4))], 1).astype(np.int32)
-    so = np.r_[0, np.cumsum(col(16, "<u4"), dtype=np.int64)]; N, h = col(k).astype(np.int64), col(k); fx, fy, dx, dy = two(k), two(k), two(p), two(p); un = lambda v: v >> 1 ^ -(v & 1)
+    R = np.stack([c % HALF * 2 + 1, (c // HALF * 32 + col(n)) * 2 + 1, col(n).astype(np.int32) * 2 - .5, col(n).astype(np.int32) * 2 - .5, col(n) * 3, col(n)], 1).astype(np.float32)
+    so = np.r_[0, np.cumsum(col(q, "<u4"), dtype=np.int64)]; N, h = col(k).astype(np.int64), col(k); fx, fy, dx, dy = two(k), two(k), two(p), two(p); un = lambda v: v >> 1 ^ -(v & 1)
     P = np.cumsum(np.stack([un(dx), un(dy)], 1), 0) if p else np.zeros((0, 2), np.int64); to = np.r_[0, np.cumsum(N)]
     if k: P = P - np.repeat(P[to[:-1]], N, 0) + np.repeat(np.stack([fx, fy], 1), N, 0)
-    return s, R, so, N, h, to, P
+    return s, R, so, N, h, to, P * 2 + 1
 
 
 def varint(v, n):
@@ -57,9 +55,10 @@ VALUES = b"".join(b"\x22" + bytes([len(v)]) + v for v in (b"\x28" + (bytes([h]) 
 
 @lru_cache(12)
 def tile(x, y):
-    with LOCK: S = square((y >> K) * SIDE + (x >> K))
-    if S is None: return b""
-    s, R, so, N, h, to, P = S; t = (y & 3) * 4 + (x & 3); out = []; name = ((x >> K) * 7919 + (y >> K)) % 2 ** 14 << 17      # numbers of their own for every house around you
+    _, ix, _ = book(); key = (y >> K) * SIDE + (x >> K); i = int(np.searchsorted(ix[:, 0], key))
+    if i == len(ix) or ix[i, 0] != key: return b""
+    with LOCK: s, R, so, N, h, to, P = block(int(ix[i, 1]))
+    t = int(ix[i, 2]) * 16 + (y & 3) * 4 + (x & 3); out = []; name = ((x >> K) * 7919 + (y >> K)) % 2 ** 14 << 17      # numbers of their own for every house around you
     r = R[s[t]:s[t + 1]]
     if len(r):
         q = np.radians(r[:, 4]); u, v = np.stack([np.cos(q), np.sin(q)], 1) * r[:, 2:3], np.stack([-np.sin(q), np.cos(q)], 1) * r[:, 3:4]; c = r[:, :2]

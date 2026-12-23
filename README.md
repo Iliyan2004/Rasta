@@ -1,6 +1,6 @@
 # Rasta for iPhone: navigation for all of Pakistan
 
-An iPhone app and nothing else. The whole country is inside the app (about 1.2 GB): the map with its streets, water, parks and hills, every road
+An iPhone app and nothing else. The whole country is inside the app (about 400 MB): the map with its streets, water, parks and hills, every road
 (2.8 million pieces), 396,000 places, 51 million buildings in 3D, 3D roads, search and routing. All of it works without internet.
 Internet adds live traffic, today's weather and pictures from above.
 
@@ -10,7 +10,7 @@ You need a Mac with [Xcode](https://apps.apple.com/app/xcode/id497799835) (free)
 1. In Xcode, choose Settings > Accounts > + and sign in with your Apple ID (once).
 2. On the iPhone, turn on Settings > Privacy & Security > Developer Mode (once), and connect it to the Mac with a cable.
 3. Double-click `install.command`. If macOS blocks it, open Terminal in this folder and run `sh install.command`.
-   The first time it downloads about 60 MB of libraries and builds for a few minutes.
+   The first time it downloads the map (380 MB) and about 60 MB of libraries, and builds for a few minutes.
 4. The first time, allow the app on the iPhone: Settings > General > VPN & Device Management > your Apple ID > Trust.
 
 With a free Apple ID an app stops opening after 7 days. Run `install.command` again to renew it: your places and everything it learned stay.
@@ -28,9 +28,9 @@ know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the s
 | `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone |
 | `engine/` | the engine in Python. `main.py` starts it, `server.py` answers the screens, `world.py` loads the streets you need, `core.py` has the travel-time model and routes |
 | `rust/cch/` | the fast router; built copies for iPhone and simulator are in `libraries/Router.xcframework` |
-| `data/` | the country, ready to use: `roads/`, `places.db`, `scenery/` (3D roads), `buildings.bin`, `map.db` (the background map), `hills.db`. Made by `tools/`; only `transit_lines.json`, `secrets.json` and `map_config.json` are edited by hand |
+| `data/` | the country, ready to use: `roads.bin`, `scenery.bin` (3D roads), `places.bin`, `words.bin` (search), `buildings.bin`, `map.bin` (the background map), `hills.bin`: columns of numbers in small packed blocks (`engine/pack.py`), unpacked only where you are. Made by `tools/`, or downloaded ready-made by `install.command`; only `transit_lines.json`, `secrets.json` and `map_config.json` are edited by hand |
 | `libraries/` | `get.sh` downloads Python, NumPy and Requests for iPhone; `embed.sh` puts them into the app |
-| `tools/` | downloads the map data (`fetch_data.py`) and turns it into `data/` (`prepare.py`, `buildings.py`, `basemap.py`, `hills.py`); `source/` has the raw files and your street survey |
+| `tools/` | downloads the map data (`fetch_data.py`) and turns it into `data/` (`prepare.py`, `buildings.py`, `basemap.py`, `hillmap.py`); `source/` has the raw files and your street survey |
 | `tests/` | checks of routes, search, learning and the server: `python3 tests/test_rasta.py`; that every road is painted: `python3 tests/test_roads.py` |
 | `web/tour.js` | a test run on the phone itself: demo drives in 9 places, with the pictures per second it measured |
 
@@ -47,7 +47,7 @@ Copy `libcch_router.a` into the matching folder of `libraries/Router.xcframework
 ## What is not in the repository
 - Keys. Make `data/map_config.json` with `{"mapbox_token": "pk...."}` (a free [Mapbox](https://account.mapbox.com) token; needed to start the map) and `data/secrets.json` with
   `{}` or `{"tomtom": "..."}`. Keep both private: they are copied into the app.
-- The large files in `data/` (roads, places, buildings, map, hills, 3D roads), because GitHub takes no file over 100 MB. `tools/fetch_data.py` makes them.
+- The seven large files in `data/`. They are ready-made on the branch [map-data](../../tree/map-data): `install.command` downloads them (380 MB, once), or run `sh tools/get_data.sh`. `tools/fetch_data.py` makes them from the sources.
 
 ## Where the data comes from
 [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), [Overture Maps](https://overturemaps.org) (places CDLA-Permissive 2.0, buildings and borders ODbL), [Foursquare Open Source Places](https://opensource.foursquare.com/os-places/) (Apache 2.0),

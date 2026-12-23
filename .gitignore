@@ -3,11 +3,9 @@ __pycache__/
 .DS_Store
 xcuserdata/
 data/secrets.json
-data/roads/
-data/scenery/
-data/places.db
+data/*.bin
 tools/source/graph.pkl
-tools/source/flags.npy
+tools/source/flags.npz
 tools/source/pakistan.*
 tools/source/places.parquet
 tools/source/srtm/
@@ -18,9 +16,7 @@ libraries/tmp/
 rust/cch/target/
 data/map_config.json
 data/weather.json
-data/buildings.bin
-data/map.db*
-data/hills.db
+data/map.mbtiles*
 tools/source/foursquare.parquet
 tools/source/buildings/
 tools/source/map.geojsonl

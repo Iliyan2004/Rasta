@@ -95,7 +95,7 @@ def foursquare():
 
 def run(*a): subprocess.run([sys.executable, os.path.join(HERE, a[0] + ".py"), *a[1:]], check=True)
 def buildings(): run("buildings", "get")
-def build(): run("prepare"); run("buildings", "pack"); run("basemap"); run("hills")
+def build(): run("prepare"); run("buildings", "pack"); run("basemap"); run("hillmap")
 
 
 if __name__ == "__main__":

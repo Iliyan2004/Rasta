@@ -1,10 +1,11 @@
-"""Places of the whole country -> data/places.db: OpenStreetMap places and Overture businesses merged, with the neighbourhood and
+"""Places of the whole country -> data/places.bin and words.bin: OpenStreetMap places and Overture businesses merged, with the neighbourhood and
 town each one is in, named streets, and a full-text index in the same spelling search.py uses for what you type."""
-import collections, json, math, os, re, sqlite3
+import collections, json, math, os, re
 import numpy as np
 from scipy.spatial import cKDTree
 from names import UR, translit
-from places import cell, kinds_of
+import pack
+from places import BIT, BLOCK, FIELDS, KNOWN, cell, kinds_of
 from search import CAT_W, KIND, category, norm
 
 TAG = {"gas_station": ("amenity", "fuel"), "pharmacy_and_drug_store": ("amenity", "pharmacy"), "bank_or_credit_union": ("amenity", "bank"), "atm": ("amenity", "atm"),
@@ -105,7 +106,61 @@ REGIONS = [("Hunza Valley", 36.3254, 74.6692), ("Swat Valley", 34.7725, 72.3608)
            ("Naran", 34.9095, 73.6507), ("Saif ul Malook Lake", 34.8770, 73.6930), ("Khunjerab Pass", 36.8500, 75.4280), ("Passu", 36.4870, 74.8930), ("Kund Malir", 25.3930, 65.4610), ("Chaman", 30.9210, 66.4597)]
 
 
-def write(path, items, g):
+# what a place is -> our symbols (icons.js)
+SYMBOL = [("fuel", "fuel"), ("ev", "ev"), ("hospital", "hospital"), ("pharmacy", "pharmacy"), ("mosque", "mosque"), ("atm", "atm"), ("hotel", "hotel"), ("school", "school"), ("police", "police"), ("cafe", "cafe"), ("restaurant", "restaurant"), ("parking", "parking"), ("park", "park"), ("market", "shop"), ("metro", "transit"), ("bus_stop", "transit")]
+WORDS = [("restaurant|eatery|pizz|burger|food|bbq|kebab|grill|diner", "restaurant"), ("cafe|coffee|tea house|bakery|ice cream|dessert|juice", "cafe"), ("pharmac|drug", "pharmacy"), ("hospital|clinic|doctor|dentist|medical|health", "hospital"), ("bank|atm|financ|money", "atm"), ("hotel|lodging|guest house|hostel", "hotel"),
+         ("school|college|university|education|learning|academy|library", "school"), ("mosque|muslim", "mosque"), ("park|garden|playground|stadium|sport|pitch", "park"), ("police", "police"), ("gas station|fuel", "fuel"), ("bus|station|railway", "transit"), ("monument|museum|histor|attraction|fort|castle|viewpoint|landmark", "star"),
+         ("store|shop|market|mall|retail|supermarket|clothes|convenience|dealer|electronics|jewel|mobile|furniture|fashion", "shop")]
+
+
+MARKS = ["place"] + sorted({v for _, v in SYMBOL + WORDS} - {"place"})
+
+
+def mark(cat, sub, kinds, w, t):
+    """How the map shows a place: symbol * 8 + rank (1 is seen from afar, 5 only close by), 0 for what is no point of interest."""
+    if cat in ("road", "place", "airport"): return 0
+    s = next((v for k, v in SYMBOL if kinds & BIT[k]), None) or next((v for k, v in WORDS if re.search(k, sub)), "place")
+    rank = 1 if t.get("known") or cat == "mall" else 2 if cat in ("hospital", "university", "station") and w > 1 or s == "star" else 3 if s in ("fuel", "mosque", "hospital", "school", "hotel", "park", "police", "shop", "atm", "transit") and w >= 1 else 4 if w >= .85 else 5
+    return MARKS.index(s) * 8 + rank
+
+
+def store(folder, rows, areas, cells):
+    """rows: [(lat, lon, kinds, area, category, kind, weight, tags, words of the name, words of the rest, known country-wide?)] in the order of the squares -> places.bin (first all numbers, then the details, 128 places at a time) and words.bin"""
+    cats, subs = (sorted({r[k] for r in rows}) for k in (4, 5)); ci, si = ({x: i for i, x in enumerate(v)} for v in (cats, subs)); blocks = []
+    cols = [("lat", "<i4", True), ("lon", "<i4", True), ("kinds", "<i4", False), ("area", "<i4", True), ("cat", "|u1", False), ("sub", "<i2", False), ("w", "<i2", False), ("mark", "|u1", False), ("text", "text", False)]
+    C = [r[:4] + (ci[r[4]], si[r[5]], round(r[6] * 1000), mark(r[4], r[5], r[2], r[6], r[7])) for r in rows]; blocks.append([(pack.planes(np.array(x, c[1]), c[2]), len(rows)) for x, c in zip(zip(*C), cols)] + [(b"", 0)])
+    for k in range(0, len(rows), BLOCK):
+        R = rows[k:k + BLOCK]; T = [dict(r[7]) for r in R]; lines = [[(t.pop(f, "") or "").replace("\n", " ") for t in T] for f in FIELDS]
+        for t, r in zip(T, R):
+            if t.get("kind") == r[5]: t["kind"] = 0
+        lines.append([json.dumps(t, ensure_ascii=False, separators=(",", ":"))[1:-1] for t in T]); blocks.append([(b"", 0)] * len(C[0]) + [(pack.planes("\n".join("\n".join(x) for x in lines).encode()), 0)])
+    pack.write(os.path.join(folder, "places.bin"), cols, blocks, {"areas": areas, "cells": cells, "cats": cats, "subs": subs, "marks": MARKS})
+    # the words: which places have each of them in a name, and which only somewhere else
+    name, rest, used, main = {}, {}, collections.Counter(), []; around = [norm(a) for a in [""] + areas]
+    for i, r in enumerate(rows, 1):
+        if not r[8]: continue
+        n = set(r[8].split()) | set(r[9].split()); own = set(r[8].split())
+        for w in n: name.setdefault(w, []).append(i)
+        for w in set(r[10].split()) - n: rest.setdefault(w, []).append(i)
+        used.update(own | set(around[r[3]].split()))
+        if r[11]: main.append(i)
+    V = sorted(set(name) | set(rest), key=str.encode); first, count, parts = {}, {}, []
+    for field, P in (("name", name), ("rest", rest)):
+        n = count[field] = np.array([len(P.get(w, ())) for w in V], np.int32); cut = [0]; room = 0
+        for i, c in enumerate(n.tolist()):
+            room += c
+            if room >= 16384: cut.append(i + 1); room = 0
+        if cut[-1] < len(V): cut.append(len(V))
+        first[field] = cut
+        for a, b in zip(cut[:-1], cut[1:]): parts.append(np.concatenate([np.diff(np.array(P[w], np.int32), prepend=0) for w in V[a:b] if w in P] or [np.zeros(0, np.int32)]).astype(np.int32))
+    n = np.array([used[w] if used[w] > 2 and len(w) > 2 and not w.isdigit() else 0 for w in V], np.int32); e = lambda a, s=False: (pack.planes(a, s), len(a)); no = (b"", 0)
+    cols = [("text", "text", False), ("long", "|u1", False), ("n", "<i4", False), ("name", "<i4", False), ("rest", "<i4", False), ("major", "<i4", False), ("id", "<i4", False)]
+    head = [e(b"".join(w.encode() + b"\n" for w in V)), e(np.array([len(w.encode()) + 1 for w in V], np.uint8)), e(n), e(count["name"]), e(count["rest"]), e(np.diff(np.array(main, np.int32), prepend=0).astype(np.int32)), no]
+    pack.write(os.path.join(folder, "words.bin"), cols, [head] + [[no] * 6 + [e(p)] for p in parts], {"first": first}); size = lambda f: os.path.getsize(os.path.join(folder, f)) / 1e6
+    print(f"  places.bin: {len(rows)} entries ({len(main)} known country-wide), {len(areas)} areas, {size('places.bin'):.1f} MB; words.bin: {len(V)} words, {size('words.bin'):.1f} MB", flush=True)
+
+
+def write(folder, items, g):
     """items: [(lat, lon, tags)]."""
     items = items + [(la, lo, {"name": n, "place": "town"}) for n, la, lo in REGIONS]              # how people call them; the map has no point for a valley
     hoods = [(la, lo, english(t), t["place"]) for la, lo, t in items if t.get("place") in RANK and english(t) and "unknown" not in english(t).lower()]
@@ -127,13 +182,7 @@ def write(path, items, g):
         s = ", ".join(x for x in dict.fromkeys((a, b)) if x)
         if s and s not in ids: areas.append(s); ids[s] = len(areas)
         return s, ids.get(s, 0)
-    if os.path.exists(path): os.remove(path)
-    db = sqlite3.connect(path); db.executescript("""PRAGMA page_size=8192; PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;
-      CREATE TABLE places(id INTEGER PRIMARY KEY, lat INT, lon INT, kinds INT, area INT, cat TEXT, sub TEXT, w REAL, tags TEXT);
-      CREATE TABLE areas(id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE cells(r INT, c INT, first INT, last INT); CREATE TABLE words(word TEXT PRIMARY KEY, n INT) WITHOUT ROWID;
-      CREATE VIRTUAL TABLE find USING fts5(name, alt, kind, address, content='', columnsize=0, detail=column, prefix='1 2 3');
-      CREATE VIRTUAL TABLE major USING fts5(name, alt, kind, address, content='', columnsize=0, detail=column, prefix='1 2 3');""")
-    cells, words, n_major = {}, collections.Counter(), 0
+    cells, rows = {}, []
     for k, (la, lo, t) in enumerate(items):
         i = k + 1; c = cell(la, lo); cells.setdefault(c, [i, i])[1] = i; name = english(t); road = t.pop("road", None); conf = t.pop("conf", None)
         cat, sub = ("road", "road") if road is not None else category(t); ar, ai = area(k)
@@ -145,14 +194,7 @@ def write(path, items, g):
         if t.get("wikidata") and cat not in ("place", "road", "bank", "school"): t["known"] = 1; w *= 1.3           # Wikipedia's database knows it: a landmark
         tags = {q: v for q, v in t.items() if q in KEEP}
         if name and name != t.get("name"): tags["name:en"] = name
-        db.execute("INSERT INTO places VALUES(?,?,?,?,?,?,?,?,?)", (i, round(la * 1e6), round(lo * 1e6), kinds_of(t), ai, cat, sub, round(w, 3), json.dumps(tags, ensure_ascii=False, separators=(",", ":"))))
-        if not name: continue
-        doc = (i, norm(name), norm(alt), norm(sub + " " + KIND.get(sub, "")), norm(ad + " " + ar)); db.execute("INSERT INTO find(rowid,name,alt,kind,address) VALUES(?,?,?,?,?)", doc)
-        words.update(set(doc[1].split()) | set(ar and norm(ar).split()))
-        if sub in ("city", "town", "suburb") or cat in ("airport", "station") or (cat in ("university", "mall", "hospital") and conf is None and t.get("amenity") != "school") \
-                or (road is not None and road <= 1) or t.get("historic") or t.get("tourism") in ("attraction", "museum", "viewpoint") or t.get("known") or t.get("natural") in ("peak", "water", "glacier"):
-            db.execute("INSERT INTO major(rowid,name,alt,kind,address) VALUES(?,?,?,?,?)", doc); n_major += 1
-    db.executemany("INSERT INTO areas VALUES(?,?)", list(enumerate(areas, 1))); db.executemany("INSERT INTO cells VALUES(?,?,?,?)", [(r, c, a, b) for (r, c), (a, b) in cells.items()])
-    db.executemany("INSERT INTO words VALUES(?,?)", [(w, n) for w, n in words.items() if n > 2 and len(w) > 2 and not w.isdigit()])
-    db.executescript("INSERT INTO find(find) VALUES('optimize'); INSERT INTO major(major) VALUES('optimize');"); db.commit(); db.execute("VACUUM"); db.close()
-    print(f"  places.db: {len(items)} entries ({n_major} known country-wide), {len(areas)} areas, {len(words)} words, {os.path.getsize(path) / 1e6:.0f} MB", flush=True)
+        known = bool(name) and (sub in ("city", "town", "suburb") or cat in ("airport", "station") or (cat in ("university", "mall", "hospital") and conf is None and t.get("amenity") != "school")
+                                or (road is not None and road <= 1) or t.get("historic") or t.get("tourism") in ("attraction", "museum", "viewpoint") or t.get("known") or t.get("natural") in ("peak", "water", "glacier"))
+        rows.append((round(la * 1e6), round(lo * 1e6), kinds_of(t) | (KNOWN if t.get("known") else 0), ai, cat, sub, round(w, 3), tags, norm(name), norm(alt), norm(sub + " " + KIND.get(sub, "")) + " " + norm(ad + " " + ar), bool(known)))
+    store(folder, rows, areas, [(r, c, a, b) for (r, c), (a, b) in cells.items()])

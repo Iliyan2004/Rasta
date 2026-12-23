@@ -4,20 +4,21 @@ GET   /api/route      o=lat,lon d=lat,lon [vehicle] [driver] [mode=transit] [whe
       /api/search q at    /api/reverse at    /api/nearby o kind    /api/place at name    /api/depart_advice o d
       /api/traffic bbox z    /api/transit_lines    /api/layer name bbox    /api/weather
       /api/accuracy    /api/forget driver    /api/report o kind    /api/config    /api/vehicles    /api/cars/makes|models
-      /api/scenery at    which 3D areas are around a point    /api/scenery/<n>    one of them, gzipped
+      /api/scenery at    which 3D areas are around a point    /api/scenery/<n>    one of them
       /api/map/streets|hills/z/x/y    /api/map/houses/x/y    the background map, made on the phone
 POST  /api/probe      {"trace": [[lat, lon, unix time], ...], "vehicle"}      own GPS track -> speeds per road and hour
       /api/better     the rest of the current route -> a clearly faster one, if there is one
       /api/trip_done  {"trip_id", "actual_s", "gps"}    /api/trip_cancel    /api/review    /api/place_edit    /api/fuel_status
 """
-import base64, datetime as dt, itertools, json, math, os, socket, sqlite3, threading, time
+import base64, datetime as dt, itertools, json, math, os, socket, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 import numpy as np
 import requests
 
 import features as F
-import houses
+import hills, houses, scenery
+from streets import Streets
 import structures as ST
 import trips as TR
 import core
@@ -398,17 +399,7 @@ def slim(r):
 
 
 # ---------------------------------------------------------------- the 3D city, made ahead of time by tools/prepare.py
-MAPS = threading.local()
-
-
-def basemap(kind, z, x, y):
-    """One square of the background map (data/map.db, tools/basemap.py) or of the hills (data/hills.db, tools/hills.py)."""
-    if not hasattr(MAPS, kind): setattr(MAPS, kind, sqlite3.connect(f"file:{os.path.realpath(os.path.join(D, 'hills.db' if kind == 'hills' else 'map.db'))}?mode=ro&immutable=1", uri=True))
-    q = ("SELECT picture FROM hills WHERE z=? AND x=? AND y=?", (z, x, y)) if kind == "hills" else ("SELECT tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?", (z, x, 2 ** z - 1 - y))
-    r = getattr(MAPS, kind).execute(*q).fetchone(); return bytes(r[0]) if r else b""
-
-
-def scenery_file(n): return os.path.join(D, "scenery", f"{int(n)}.json.gz")
+STREETS = Streets(PLACES)
 
 
 class H(SimpleHTTPRequestHandler):
@@ -523,10 +514,9 @@ class H(SimpleHTTPRequestHandler):
                 inc += [i for i in tomtom_incidents((s_ + n_) / 2, (w_ + e_) / 2) if s_ <= i["lat"] <= n_ and w_ <= i["lon"] <= e_]
                 return self.send_json({"segments": out, "incidents": inc})
             if p == "/api/scenery":             # the 3D areas around a point (the client keeps a few of them)
-                here = pt(q["at"]); return self.send_json([{"id": i, "drawn": os.path.exists(scenery_file(i))} for i in WORLD.around(*here, float(q.get("r", 1500)))])
+                here = pt(q["at"]); return self.send_json([{"id": i, "drawn": True} for i in WORLD.around(*here, float(q.get("r", 1500)))])
             if p.startswith("/api/scenery/"):
-                with open(scenery_file(p[13:]), "rb") as fh: b = fh.read()
-                self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Encoding", "gzip")
+                b = scenery.area(WORLD, int(p[13:])); self.send_response(200); self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
             if p == "/api/cars/makes":     # every car / motorcycle make (NHTSA vPIC + regional models), cached
                 import cars as CARS; return self.send_json({"makes": CARS.bike_makes() if q.get("kind") == "bike" else CARS.makes()})
@@ -541,16 +531,15 @@ class H(SimpleHTTPRequestHandler):
                 self.send_response(200); self.send_header("Content-Type", "model/gltf-binary"); self.send_header("Cache-Control", "public, max-age=31536000")
                 self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
             if p.startswith("/api/map/"):              # the map under everything: houses/x/y, hills/z/x/y, streets/z/x/y
-                kind, *at = p[9:].split("/"); b = houses.tile(*map(int, at)) if kind == "houses" else basemap(kind, *map(int, at)); self.send_response(200 if b else 404 if kind == "hills" else 204)
-                if kind == "streets" and b: self.send_header("Content-Encoding", "gzip")
-                self.send_header("Content-Type", "image/webp" if kind == "hills" else "application/x-protobuf"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
+                kind, *at = p[9:].split("/"); b = {"houses": houses.tile, "hills": hills.picture, "streets": STREETS.tile}[kind](*map(int, at)); self.send_response(200 if b else 404 if kind == "hills" else 204)
+                self.send_header("Content-Type", "image/png" if kind == "hills" else "application/x-protobuf"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
             if p == "/api/config":   # the Mapbox token (public kind)
                 return self.send_json(read_json("map_config.json", {}))
             if p == "/api/layer":         # map layers from the engine's road data / POIs
                 s_, w_, n_, e_ = map(float, q["bbox"].split(",")); name = q["name"]
                 if name == "signals":         # one per junction: the map marks one for every arm
-                    n = WORLD.node["signal"]; i = n.has[n.val > 0]; out = []
-                    for la, lo in zip((WORLD.node["lat"][i] / 1e7).tolist(), (WORLD.node["lon"][i] / 1e7).tolist()):
+                    out = []
+                    for la, lo in ((a / 1e6, b / 1e6) for a, b in WORLD.meta["signals"]):
                         if s_ < la < n_ and w_ < lo < e_ and all(math.hypot((la - a) * 111195, (lo - b) * 93000) > 60 for a, b in out): out.append([la, lo])
                     return self.send_json({"items": out})
                 if name == "tolls":

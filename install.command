@@ -5,6 +5,7 @@ cd "$(dirname "$0")" || exit 1
 stop() { echo; echo "$1"; echo; exit 1; }
 xcodebuild -version >/dev/null 2>&1 || stop "Xcode is missing. Install it from the App Store, open it once, then run this again."
 sh libraries/get.sh || stop "The libraries could not be downloaded. Check the internet connection and run this again."
+sh tools/get_data.sh || stop "The map files are missing."
 
 TEAM=$(defaults read com.apple.dt.Xcode IDEProvisioningTeamByIdentifier 2>/dev/null | sed -n 's/.*teamID = "\{0,1\}\([A-Z0-9]\{10\}\).*/\1/p' | head -1)
 if [ -z "$TEAM" ]; then

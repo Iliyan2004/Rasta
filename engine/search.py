@@ -1,13 +1,14 @@
-"""Place search as you type, over every place and named road in the country (data/places.db).
+"""Place search as you type, over every place and named road in the country (data/places.bin, words.bin).
 
 Three lookups, merged and ranked: around the map you are looking at, the places the whole country knows (cities, towns, airports,
 universities, big hospitals, landmarks), and, if those say little, everywhere. Ranking: how well the words match (name > other name
 > kind > address), kind of place, how sure we are it exists, and distance. Spelling mistakes are corrected from the words of the map.
 """
-import difflib, itertools, math, re, time
+import difflib, heapq, itertools, math, re, time
 from functools import lru_cache
+import numpy as np
 import requests
-from places import kx
+from places import KNOWN, kx
 
 CAT_W = {"place": 3.0, "station": 2.5, "mall": 2.2, "hospital": 2.0, "university": 2.0, "road": 1.6, "poi": 1.2, "parking": .4, "airport": 6.0}
 KIND = {"fuel": "fuel petrol station pump", "place of worship": "mosque masjid", "gas station": "fuel petrol station pump", "shopping mall": "mall shopping",
@@ -59,29 +60,30 @@ class Search:
         self.P, self._nom = places, 0.0
 
     # ---- one lookup
-    def _fts(self, toks, table, lat, lon, box=None, limit=1500):
-        """Rows whose text holds every word (as a beginning), scored."""
+    def _fts(self, toks, table, lat, lon, box=None, limit=1500, best=36):
+        """Rows whose text holds every word (as a beginning), scored. best: enough to have these many right, the rest may be left out."""
         def term(t):
-            q = f'"{t}"' if re.match(r"[a-i]\d", t) or t.isdigit() else f'"{t}"*'                  # F-1 must not find F-10
-            a = self.ALIAS.get(t); return f'({q} OR "{a}"*)' if a else q
-        match = " AND ".join(term(t) for t in toks); ids = []
-        if not box:                                                        # by name first: thousands of addresses say "Lahore"
-            ids = [r for r, in self.P.all(f"SELECT rowid FROM {table} WHERE {table} MATCH ? LIMIT ?", ("{name alt} : (" + match + ")", limit))]
-        for i, j in (self.P.ranges(*box) if box else [(1, 1 << 40)]):
-            ids += [r for r, in self.P.all(f"SELECT rowid FROM {table} WHERE {table} MATCH ? AND rowid BETWEEN ? AND ? LIMIT ?", (match, i, j, limit))]
-        out = []; qn = " ".join(toks); ids = list(dict.fromkeys(ids))
-        for k in range(0, len(ids), 500):
-            part = ids[k:k + 500]
-            for i, la, lo, ar, cat, sub, w, js in self.P.all(f"SELECT id, lat, lon, area, cat, sub, w, tags FROM places WHERE id IN ({','.join('?' * len(part))})", part):
-                la, lo = la / 1e6, lo / 1e6; t = self.P._tags(la, lo, js); nm = t.get("name:en") or t.get("name") or ""; n = norm(nm)
-                S = [self._word(x, n, t, sub, self.P.areas[ar]) for x in toks]
-                full = 1.0 if n == qn or sub == qn == "airport" else .35 if n.startswith(qn) else 0
-                named = sum(s >= .7 for s in S); d = math.hypot((la - lat) * 111.195, (lo - lon) * kx(lat) / 1000)
-                far = 400.0 if t.get("known") and (n == qn or len(toks) > 1 and named == len(toks) >= len(n.split()) - 1) else FAR.get(sub, 12.0)        # a landmark asked for by name
-                score = (sum(S) / len(S) + .5 * named / max(len(n.split()), len(toks)) + full) * w / (1 + d / far)
-                out.append((score, d, i, {"name": nm, "alt": t.get("name:ur") or (t.get("name", "") if nm != t.get("name") else ""), "lat": la, "lon": lo, "cat": cat, "sub": sub,
-                                          "address": t.get("address") or self.P.areas[ar] if sub not in ("city", "town") else "", "area": self.P.areas[ar] if sub not in ("city", "town") else "", "dist_km": round(d, 1)}))
-        return sorted(out, key=lambda r: -r[0])
+            a = self.ALIAS.get(t); return [(t, bool(re.match(r"[a-i]\d", t)) or t.isdigit())] + ([(a, False)] if a else [])      # F-1 must not find F-10
+        terms = [term(t) for t in toks]; W, major = self.P.words, table == "major"; ids = []
+        if not box: ids = W.match(terms, True, major)[:limit].tolist()     # by name first: thousands of addresses say "Lahore"
+        hit = W.match(terms, False, major)
+        for i, j in (self.P.ranges(*box) if box else [(1, 1 << 30)]): a, b = np.searchsorted(hit, (i, j + 1)); ids += hit[a:b][:limit].tolist()
+        out = []; qn = " ".join(toks); ids = np.array(list(dict.fromkeys(ids)), np.int64); P, k = self.P, ids - 1; top = []
+        # the most each could score, going by weight and distance: when that is less than what enough others have, there is no need to look at its details
+        dist = np.hypot((P.lat[k] / 1e6 - lat) * 111.195, (P.lon[k] / 1e6 - lon) * kx(lat) / 1000); far = np.where(P.kinds[k] & KNOWN > 0, 400.0, 12.0); far = np.maximum(far, np.array([FAR.get(s, 12.0) for s in P.subs])[P.sub[k]])
+        most = 2.51 * (P.w[k] / 1000) / (1 + dist / far); o = np.argsort(-most, kind="stable") if best else np.arange(len(ids))
+        for i, m in zip(ids[o].tolist(), most[o].tolist()):
+            if best and len(top) == best and m < top[0]: break
+            la, lo, ar, cat, sub, w, t = self.P.row(i); nm = t.get("name:en") or t.get("name") or ""; n = norm(nm)
+            S = [self._word(x, n, t, sub, ar) for x in toks]
+            full = 1.0 if n == qn or sub == qn == "airport" else .35 if n.startswith(qn) else 0
+            named = sum(s >= .7 for s in S); d = math.hypot((la - lat) * 111.195, (lo - lon) * kx(lat) / 1000)
+            far = 400.0 if t.get("known") and (n == qn or len(toks) > 1 and named == len(toks) >= len(n.split()) - 1) else FAR.get(sub, 12.0)        # a landmark asked for by name
+            score = (sum(S) / len(S) + .5 * named / max(len(n.split()), len(toks)) + full) * w / (1 + d / far)
+            if best: (heapq.heappush if len(top) < best else heapq.heappushpop)(top, score)
+            out.append((score, d, i, {"name": nm, "alt": t.get("name:ur") or (t.get("name", "") if nm != t.get("name") else ""), "lat": la, "lon": lo, "cat": cat, "sub": sub,
+                                      "address": t.get("address") or ar if sub not in ("city", "town") else "", "area": ar if sub not in ("city", "town") else "", "dist_km": round(d, 1)}))
+        return sorted(out, key=lambda r: (-r[0], r[2]))
 
     def _word(self, q, name, t, sub, area):
         best = 0.0; also = self.ALIAS.get(q)
@@ -108,18 +110,17 @@ class Search:
 
     def _town(self, toks, lat, lon):
         """The town or neighbourhood these words name exactly (the best known one)."""
-        r = [x for x in self._fts(toks, "major", lat, lon, None, 600) + self._fts(toks, "find", lat, lon, (lat - .25, lon - .3, lat + .25, lon + .3), 200)
+        r = [x for x in self._fts(toks, "major", lat, lon, None, 600, None) + self._fts(toks, "find", lat, lon, (lat - .25, lon - .3, lat + .25, lon + .3), 200, None)
              if x[3]["cat"] == "place" and norm(x[3]["name"]) == " ".join(self.ALIAS.get(t, t) for t in toks)]
         return max(r, key=lambda x: x[0], default=(0, 0, 0, None))[3]
 
     def _fix(self, t):
         """Common spellings close to a word that few places or none use."""
         if len(t) < 4 or t.isdigit(): return [t]
-        n = self.P.all("SELECT coalesce(sum(n), 0) FROM words WHERE word >= ? AND word < ?", (t, t + "\U0010ffff"))[0][0]
+        W = self.P.words; n = W.used(t)
         if n >= 9:                                                          # used, but a far more common word is one letter away
-            near = [w for w, k in self.P.all("SELECT word, n FROM words WHERE word >= ? AND word < ? AND length(word) BETWEEN ? AND ? AND n > ?", (t[0], t[0] + "\U0010ffff", len(t) - 1, len(t) + 1, 8 * n))]
-            return [t] + difflib.get_close_matches(t, near, n=1, cutoff=.88)
-        near = [w for w, k in self.P.all("SELECT word, n FROM words WHERE word >= ? AND word < ? AND length(word) BETWEEN ? AND ? AND n > ?", (t[0], t[0] + "\U0010ffff", len(t) - 2, len(t) + 2, max(4, 5 * n)))]
+            return [t] + difflib.get_close_matches(t, W.like(t[0], len(t) - 1, len(t) + 1, 8 * n), n=1, cutoff=.88)
+        near = W.like(t[0], len(t) - 2, len(t) + 2, max(4, 5 * n))
         return difflib.get_close_matches(t, near, n=3, cutoff=.72 if n else .7) + [t]
 
     # ---- what the app calls
@@ -131,7 +132,7 @@ class Search:
             rest = [t for t in norm(q[:street.start()] + " " + q[street.end():]).split() if t not in self.FILLER]
             sec = (self._town(rest, lat, lon) or self._town(rest[:1], lat, lon) or next((r for r in self.query(" ".join(rest), lat, lon, 4)), None)) if rest else None
             a, b = (sec["lat"], sec["lon"]) if sec else (lat, lon); n = street.group(1)
-            hit = [r for r in self._fts(["street", n], "find", a, b, (a - .04, b - .045, a + .04, b + .045)) if r[3]["cat"] == "road" and re.fullmatch(rf"(?:street|st|gali)(?: no)? {n}[a-z]?", norm(r[3]["name"]))]
+            hit = [r for r in self._fts(["street", n], "find", a, b, (a - .04, b - .045, a + .04, b + .045), best=None) if r[3]["cat"] == "road" and re.fullmatch(rf"(?:street|st|gali)(?: no)? {n}[a-z]?", norm(r[3]["name"]))]
             if hit:
                 h = min(hit, key=lambda r: r[1])[3]; out.append(dict(h, sub="street", dist_km=round(math.hypot((h["lat"] - lat) * 111.195, (h["lon"] - lon) * kx(lat) / 1000), 1)))
         toks = [t for t in norm(q).split() if t not in self.FILLER][:8] or norm(q).split()[:8]

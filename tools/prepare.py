@@ -1,15 +1,14 @@
 """Turns the raw map data (tools/source/, see fetch_data.py) into the files the app carries in data/.
 
-  roads/*.npy        every road and turn in Pakistan as plain columns the phone reads in place (see engine/world.py)
-  places.db          places, named roads and the search index (placelist.py)
-  scenery/<n>.json.gz    3D roads, flyover decks and street furniture of one area
+  roads.bin          every road and turn in Pakistan (packroads.py; engine/world.py reads it)
+  places.bin, words.bin    places, named roads and the search index (placelist.py)
+  scenery.bin        what the 3D scene of an area needs besides its roads: flyover decks, street furniture, where markings end (engine/scenery.py)
   transit_lines.json     bus and train lines: the hand-made ones stay, lines mapped in OpenStreetMap are added
 
 Everything heavy (SciPy, Shapely) happens here, on a computer, so the phone only has to open the result.
   python tools/prepare.py [roads] [places] [scenery]        nothing named = everything
 """
-import gzip, json, math, multiprocessing as mp, os, pickle, shutil, sys, time
-from types import SimpleNamespace
+import json, math, multiprocessing as mp, os, pickle, sys, time
 import numpy as np
 import shapely
 from scipy.sparse import csr_matrix
@@ -18,7 +17,8 @@ from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__)); SRC = os.path.join(HERE, "source"); OUT = os.path.join(HERE, "..", "data")
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "engine")]
-import decks, furniture, heights, roads
+import decks, furniture, heights, pack, packroads, roads
+import scenery
 import structures as ST
 from roadnet import Groups
 from roads import metres, spread
@@ -45,22 +45,11 @@ def small(a, half=False):
     return a.astype(next(t for t in (np.int8, np.int16, np.int32, np.int64) if np.iinfo(t).min <= a.min() and a.max() <= np.iinfo(t).max))
 
 
-def store(folder, C):
-    """Writes the columns of the road network. What can be worked out from another column is left out; a column that is mostly zeros
-    keeps only the rest (<name>_has: where, <name>: what); shapes are steps of 11 cm from the junction where the road starts."""
-    save = lambda n, a: np.save(os.path.join(folder, n + ".npy"), np.ascontiguousarray(a)); C = dict(C)
-    assert (C["edge_v"] == C["edge_u"][np.arange(len(C["edge_u"])) ^ 1]).all() and (C["edge_fall"] == C["edge_rise"][np.arange(len(C["edge_u"])) ^ 1]).all()
-    del C["edge_v"], C["edge_fall"]
-    C["turn"] = (C.pop("turn_angle").astype(np.int16) << 3) | C.pop("turn_flag")                  # -180..180 and three yes/no
-    at, xy = C.pop("shape_at"), np.round(C.pop("shape_xy") / 10).astype(np.int64); d = np.diff(xy, axis=0); n = np.diff(at)
-    step = np.ones(len(d), bool); step[at[1:-1] - 1] = False; d = d[step]; own = np.repeat(np.arange(len(n)), n - 1)
+def steps(at, xy):
+    """Shapes (points in ten-millionths of a degree) as steps of 11 cm from the junction where the road starts -> (where each road's steps begin, steps)."""
+    xy = np.round(xy / 10).astype(np.int64); d = np.diff(xy, axis=0); n = np.diff(at); step = np.ones(len(d), bool); step[at[1:-1] - 1] = False; d = d[step]; own = np.repeat(np.arange(len(n)), n - 1)
     k = np.abs(d).max(1) // 32000 + 1; i = np.repeat(np.arange(len(d)), k); j = spread(np.zeros(len(k), np.int64), k)        # a step too long for 16 bits becomes several
-    d = d[i] * (j + 1)[:, None] // k[i][:, None] - d[i] * j[:, None] // k[i][:, None]
-    C["shape_step"], C["shape_at"] = d.astype(np.int16), np.r_[0, np.cumsum(np.bincount(own, k, len(n)))].astype(np.int32)
-    for name, a in C.items():
-        i = np.nonzero(a)[0] if a.ndim == 1 else None
-        if i is not None and len(a) > 1e6 and len(i) * (4 + a.itemsize) < .8 * a.nbytes: save(name + "_has", i.astype(np.int32)); save(name, a[i])
-        else: save(name, a)
+    return np.r_[0, np.cumsum(np.bincount(own, k, len(n)))].astype(np.int32), (d[i] * (j + 1)[:, None] // k[i][:, None] - d[i] * j[:, None] // k[i][:, None]).astype(np.int16)
 
 
 # ---------------------------------------------------------------- roads
@@ -172,7 +161,7 @@ def areas(mid):
 
 
 def network(G):
-    """data/roads/ from the graph."""
+    """data/roads.bin from the graph."""
     import cch_router
     E, T, t = G["edges"], G["turns"], time.time(); m = len(E["u"]); mid = G["mid"]
     E["sig_w"], E["busy"] = signal_weights(G, E), busy(E, mid); E["speed"], E["snow"] = usual_speed(G, E), snow(G, E); ok, E["way_ok"] = reachable(E, T)
@@ -184,23 +173,23 @@ def network(G):
     print(f"  {len(new)} roads in {len(tl)} areas; {int(keep.sum())} main roads always loaded", flush=True)
     order = cch_router.CCH(m, T["from"].astype(np.uint32), T["to"].astype(np.uint32), np.ascontiguousarray(mid[:, 1] * .85), np.ascontiguousarray(mid[:, 0])).order(); rank = np.empty(m, np.int32); rank[np.asarray(order, np.int64)] = np.arange(m)
     print(f"  router order: {time.time() - t:.0f} s", flush=True)
-    p = os.path.join(OUT, "roads"); shutil.rmtree(p, ignore_errors=True); os.makedirs(p); C = {}; save = C.__setitem__
+    C = {}; save = C.__setitem__
     road = ["cls", "speed", "lanes", "length", "surface_bad", "lit", "construction", "near_construction", "street_lamps", "near_mosque", "near_school", "near_market", "bus_stops", "flood_prone",
             "access", "access_mc", "foot_only", "foot_ok", "steps", "roundabout", "covered", "busy", "snow", "limit", "osm_way"]
     edge = ["u", "v", "rise", "fall", "signals", "sig_w", "bumps", "crossings", "checkpoints", "tolls", "gates", "oneway_rev_blocked", "way_ok"]
     for k in road: save("road_" + k, small(E[k][::2][new], k != "length"))
-    for k in edge: save("edge_" + k, E[k][eo] if k == "way_ok" else small(E[k][eo], True))
-    text, ti = np.unique(np.r_[G["names"][eo[::2]], G["turn_lanes"][eo]], return_inverse=True); words = [G["text"][i].encode() for i in text]
+    for k in edge:
+        if k not in ("v", "fall"): save("edge_" + k, E[k][eo] if k == "way_ok" else small(E[k][eo], True))
+    text, ti = np.unique(np.r_[G["names"][eo[::2]], G["turn_lanes"][eo]], return_inverse=True); words = [G["text"][i] for i in text]
     save("road_name", ti[:len(new)].astype(np.int32)); save("edge_turn_lanes", ti[len(new):].astype(np.int32))
-    save("text", np.frombuffer(b"".join(words), np.uint8)); save("text_at", np.r_[0, np.cumsum([len(w) for w in words])].astype(np.int64))
-    n = G["node"]; save("node_osm", n["osm"]); save("node_lat", (n["lat"] * 1e7).round().astype(np.int32)); save("node_lon", (n["lon"] * 1e7).round().astype(np.int32)); save("node_h", h.astype(np.float16)); save("node_signal", (n["flags"] & 1).astype(np.int8))
-    f, to = eid[T["from"]], eid[T["to"]]; o = np.lexsort((to, f)); save("turn_at", np.searchsorted(f[o], np.arange(m + 1)).astype(np.int32)); save("turn_to", to[o].astype(np.int32))
-    save("turn_angle", T["angle"][o].round().astype(np.int16)); save("turn_flag", ((T["uturn"] == 1) | (T["junction"] << 1) | (T["banned"] << 2))[o].astype(np.uint8))
-    at, xy = G["shapes"]; c = np.diff(at)[new]; save("shape_at", np.r_[0, np.cumsum(c)].astype(np.int32)); save("shape_xy", xy[spread(at[new], c)].astype(np.int32))
-    save("rank", rank[eo]); save("backbone", np.sort(at_new[keep]).astype(np.int32)); e = np.cumsum([0] + [len(x[4]) for x in tl]); save("tiles", np.array([[*x[:4], e[i], e[i + 1]] for i, x in enumerate(tl)])); store(p, C)
+    n = G["node"]
+    for k in ("lat", "lon"): save("node_" + k, np.round((n[k] * 1e7).round() / 10).astype(np.int32))
+    save("node_h", h.astype(np.float16)); save("node_signal", (n["flags"] & 1).astype(np.int8))
+    f, to = eid[T["from"]], eid[T["to"]]; o = np.lexsort((to, f)); save("turn_from", f[o]); save("turn_to", to[o]); save("turn_flag", ((T["uturn"] == 1) | (T["junction"] << 1) | (T["banned"] << 2))[o].astype(np.uint8))
+    at, xy = G["shapes"]; c = np.diff(at)[new]; C["shape_at"], C["shape_step"] = steps(np.r_[0, np.cumsum(c)], xy[spread(at[new], c)])
+    save("rank", rank[eo]); save("backbone", np.sort(at_new[keep]).astype(np.int32)); e = np.cumsum([0] + [len(x[4]) for x in tl]); save("tiles", np.array([[*x[:4], e[i], e[i + 1]] for i, x in enumerate(tl)]))
     survey = measured(source("survey.json", []), E, G, eid)
-    with open(os.path.join(p, "meta.json"), "w") as fh: json.dump({"road": road, "edge": edge, "survey": survey, "made": int(time.time())}, fh)
-    print(f"  roads/: {sum(os.path.getsize(os.path.join(p, x)) for x in os.listdir(p)) / 1e6:.0f} MB, {int(T['banned'].sum())} forbidden turns, {time.time() - t:.0f} s", flush=True)
+    packroads.write(C, {"survey": survey, "text": words, "made": int(time.time())}, os.path.join(OUT, "roads.bin")); print(f"  {int(T['banned'].sum())} forbidden turns, {time.time() - t:.0f} s", flush=True)
 
 
 def measured(items, E, G, eid):
@@ -218,18 +207,8 @@ def measured(items, E, G, eid):
 
 
 # ---------------------------------------------------------------- the 3D city
-def two_way(E, e): return int(not E["oneway_rev_blocked"][e ^ 1])
-
-
-def drawn(E):
-    """One edge per physical road, the open direction. Footpaths are not drawn as roads."""
-    a, b = E["oneway_rev_blocked"][::2] == 1, E["oneway_rev_blocked"][1::2] == 1; first = b | ~a; car = E["foot_only"][::2] == 0
-    return np.stack([first & car, ~first & car], 1).ravel()
-
-
-def road_rows(R, keep):
-    """One feature per physical road: [coords, lanes per direction, two-way, class, trim start, trim end, heights, covered].
-    Trim = metres to leave unmarked at each end where it meets a junction (3+ roads)."""
+def trims(R, keep):
+    """Metres to leave unmarked at both ends of every drawn road, where it meets a junction (3+ roads)."""
     E, geom = R.E, R.geom; deg = np.bincount(np.r_[E["u"], E["v"]]) // 2; at = {}
     for e in np.nonzero(keep & (E["cls"] <= 7))[0].tolist():
         for n in (int(E["u"][e]), int(E["v"][e])): at.setdefault(n, []).append(e)
@@ -248,43 +227,34 @@ def road_rows(R, keep):
             ho = head(o, n); c = max(-1.0, min(1.0, h[0] * ho[0] + h[1] * ho[1])); sa = math.sqrt(1 - c * c)
             if c > 0: t = max(t, (wid(e) + wid(o)) / 2 / max(sa, .12))   # roads leaving the node on the same side
         return min(t, 80.0, L * .45)
-    out = []
-    for e in np.nonzero(keep)[0].tolist():
-        L = float(E["length"][e])
-        out.append([[[round(a, 6), round(b, 6)] for a, b in geom[e]], max(1, int(round(float(E["lanes"][e])))), two_way(E, e), int(E["cls"][e]),
-                    round(trim(e, int(E["u"][e]), L), 1), round(trim(e, int(E["v"][e]), L), 1), ST.edge_z(R.struct, R, e) or 0, int(R.struct["covered"][e])])
-    return out
+    return [(round(trim(e, int(E["u"][e]), L), 1), round(trim(e, int(E["v"][e]), L), 1)) for e, L in zip(np.nonzero(keep)[0].tolist(), E["length"][keep].tolist())]
 
 
 _W = {}
 
 
 def scene(i):
-    """The 3D file of one area: its own roads, plus a margin of neighbours so that junctions at the edge come out right."""
+    """What scenery.bin holds for one area: its own roads decide."""
     if not _W:
         os.environ["RASTA_DATA"] = os.path.abspath(OUT)
         from world import World
-        _W["w"] = World(); _W["mly"] = np.array([r[:2] for r in (source("mapillary_features.json") or {"rows": []})["rows"]]).reshape(-1, 2); _W["rows"] = (source("mapillary_features.json") or {"rows": []})["rows"]
-        _W["block"] = np.array(source("furniture_blocked.json", [])).reshape(-1, 2); n = _W["w"].node; f = np.load(os.path.join(SRC, "flags.npy")); la, lo = np.asarray(n["lat"]) / 1e7, np.asarray(n["lon"]) / 1e7
-        _W["sig"], _W["chk"] = np.c_[la, lo][f & 1 > 0], np.c_[la, lo][f & 8 > 0]
-    w = _W["w"]; s, west, n, e, a, b = w.tiles[i]; pairs = np.arange(int(a), int(b)); E = w.road
-    G = w.window(pairs); G["edges"]["cls"] = G["edges"]["cls"].astype(int); R = SimpleNamespace(E=G["edges"], geom=[g for g in G["shapes"]], struct=G["struct"], mid=np.repeat(G["mid"], 2, 0))
-    R.in_edges = Groups(R.E["v"], len(G["node"]["id"])); keep = drawn(R.E); rows = road_rows(R, keep); decks.origin((s + n) / 2, (west + e) / 2)
+        _W["w"] = World(); _W["w"].state = lambda: None; _W["rows"] = (source("mapillary_features.json") or {"rows": []})["rows"]; _W["mly"] = np.array([r[:2] for r in _W["rows"]]).reshape(-1, 2)
+        _W["block"] = np.array(source("furniture_blocked.json", [])).reshape(-1, 2); f = np.load(os.path.join(SRC, "flags.npz")); _W["sig"], _W["chk"] = f["signals"], f["checkpoints"]
+    w = _W["w"]; s, west, n, e, a, b = w.tiles[i]; G = w.window([i], (int(a), int(b))); G["edges"]["cls"] = G["edges"]["cls"].astype(int); R = scenery.Roads(G); R.geom = list(R.geom); R.mid = np.repeat(G["mid"], 2, 0)
+    R.in_edges = Groups(R.E["v"], len(G["node"]["id"])); keep = scenery.drawn(R.E); T = trims(R, keep); rows = scenery.rows(R, T); decks.origin((s + n) / 2, (west + e) / 2)
     box = lambda P: P[(P[:, 0] >= s) & (P[:, 0] < n) & (P[:, 1] >= west) & (P[:, 1] < e)] if len(P) else P; inb = (_W["mly"][:, 0] >= s) & (_W["mly"][:, 0] < n) & (_W["mly"][:, 1] >= west) & (_W["mly"][:, 1] < e)
-    F = furniture.build(R, R.struct, ST, box(_W["sig"]).tolist(), box(_W["chk"]).tolist(), keep, lambda x: two_way(R.E, x), [_W["rows"][j] for j in np.nonzero(inb)[0]], box(_W["block"]).tolist())
-    raw = json.dumps({"roads": rows, "decks": decks.build(rows), "furniture": F}, separators=(",", ":")).encode()
-    with open(os.path.join(OUT, "scenery", f"{i}.json.gz"), "wb") as fh: fh.write(gzip.compress(raw, 9, mtime=0))
-    return fh.tell() if not fh.closed else os.path.getsize(os.path.join(OUT, "scenery", f"{i}.json.gz"))
+    F = furniture.build(R, R.struct, ST, box(_W["sig"]).tolist(), box(_W["chk"]).tolist(), keep, lambda x: scenery.two_way(R.E, x), [_W["rows"][j] for j in np.nonzero(inb)[0]], box(_W["block"]).tolist())
+    return scenery.squeeze(T, decks.build(rows), F)
 
 
-def scenery():
-    p = os.path.join(OUT, "scenery"); shutil.rmtree(p, ignore_errors=True); os.makedirs(p); t = time.time(); n = len(np.load(os.path.join(OUT, "roads", "tiles.npy")))
+def scenes():
+    t = time.time(); n = len(pack.Pack(os.path.join(OUT, "roads.bin")).meta["tiles"])
     with mp.get_context("spawn").Pool(max(1, os.cpu_count() - 1)) as pool:
         got = []
-        for k, x in enumerate(pool.imap_unordered(scene, range(n), chunksize=1)):
+        for k, x in enumerate(pool.imap(scene, range(n), chunksize=1)):
             got.append(x)
-            if k % 50 == 49: print(f"  scenery {k + 1} of {n}, {time.time() - t:.0f} s", flush=True)
-    print(f"  scenery: {sum(g > 0 for g in got)} areas, {sum(got) / 1e6:.0f} MB, {time.time() - t:.0f} s")
+            if k % 50 == 49: print(f"  3D roads {k + 1} of {n}, {time.time() - t:.0f} s", flush=True)
+    path = os.path.join(OUT, "scenery.bin"); pack.write(path, scenery.COLS, got, {}); print(f"  scenery.bin: {n} areas, {os.path.getsize(path) / 1e6:.0f} MB, {time.time() - t:.0f} s")
 
 
 # ---------------------------------------------------------------- places and lines
@@ -321,16 +291,16 @@ def places(G):
     base += [p for p in roads.big_places(PBF) if PL.english(p[2])]
     base += [(s["lat"], s["lon"], {"metro": n, "name": s["name"]}) for n, v in L.items() if v.get("brt_kmh") or not v.get("osm") for s in v["stations"]]
     known = PL.merge(base, PL.businesses(os.path.join(SRC, "places.parquet"), border()))
-    PL.write(os.path.join(OUT, "places.db"), PL.merge(known, PL.foursquare(os.path.join(SRC, "foursquare.parquet"), border())), G)
+    PL.write(OUT, PL.merge(known, PL.foursquare(os.path.join(SRC, "foursquare.parquet"), border())), G)
 
 
 if __name__ == "__main__":
     want = set(sys.argv[1:]) or {"roads", "places", "scenery"}; G = None
     if "roads" in want:
-        G = ground() if "again" not in want else pickle.load(open(GRAPH, "rb")); np.save(os.path.join(SRC, "flags.npy"), G["node"]["flags"]); network(G)
+        G = ground() if "again" not in want else pickle.load(open(GRAPH, "rb")); n = G["node"]; at = np.c_[n["lat"], n["lon"]]; np.savez(os.path.join(SRC, "flags.npz"), signals=at[n["flags"] & 1 > 0], checkpoints=at[n["flags"] & 8 > 0]); network(G)
     if "places" in want:
         if G is None:
             with open(GRAPH, "rb") as fh: G = pickle.load(fh)
         places(G)
     del G
-    if "scenery" in want: scenery()
+    if "scenery" in want: scenes()
