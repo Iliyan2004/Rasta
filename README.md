@@ -18,7 +18,7 @@ A paid [Apple Developer](https://developer.apple.com/support/compare-memberships
 
 ## What it learns, and where that stays
 Finished drives teach it how fast each road is at each hour and how far off its arrival times were. All of it stays on the phone
-(switch: "Learn from my drives"; "Forget everything learned and saved" deletes it). Demo drives teach nothing, are not kept in My trips, and switch off when the app is opened again. For live traffic and places it does not
+(switch: "Learn from my drives"; holding "Hold to forget everything" for two seconds deletes it; push a trip, a saved or a recent place to the left to delete only that one). Demo drives teach nothing, are not kept in My trips, and switch off when the app is opened again. For live traffic and places it does not
 know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the start and end, the words or the spot asked for.
 
 ## What is where

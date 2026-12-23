@@ -36,6 +36,41 @@ const fmtT = s => spell(s).map(p => p.join('')).join(' ');
 const clock = s => new Date(Date.now() + s * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
 const dist = (a, b) => map.distance(a, b);
 function toast(t, ms = 2500) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => e.hidden = true, ms); }
+// something worked: the same message with a tick that draws itself
+function done(t) { toast(t); $('toast').insertAdjacentHTML('afterbegin', '<svg class="tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 12.5l4.7 4.7L19.5 7"/></svg>'); }
+// for what cannot be taken back: the button fills while it is held, and only a full one acts. VoiceOver taps, so there a question comes instead
+function hold(b, what, act, ms = 1100) {
+  let h = 0; const off = () => { clearTimeout(h); h = 0; b.classList.remove('held'); };
+  b.classList.add('hold'); b.style.setProperty('--hold', ms + 'ms');
+  b.addEventListener('pointerdown', () => { b.classList.add('held'); h = setTimeout(() => { off(); act(); }, ms); });
+  b.addEventListener('pointerup', () => { if (h) toast(`Keep holding to ${what}`); off(); });
+  for (const e of ['pointerleave', 'pointercancel']) b.addEventListener(e, off);
+  b.addEventListener('click', e => { if (!e.detail && confirm(`Do you want to ${what}?`)) act(); });
+}
+// rows that can be deleted: push one to the left and the button appears; the list closes the gap. drop(i) deletes the row with data-i = i
+function swipable(box, drop) {
+  const W = 88; let open = null;
+  const slide = (row, x) => { row.style.transform = x ? `translateX(${x}px)` : ''; if (open && open !== row) open.style.transform = ''; open = x ? row : null; };
+  box.querySelectorAll('.row[data-i]').forEach(row => {
+    const w = Object.assign(document.createElement('div'), {className: 'swipe'}), del = Object.assign(document.createElement('button'), {className: 'del', textContent: 'Delete'});
+    row.before(w); w.append(del, row); let x0 = 0, y0 = 0, at = 0, x = 0, on = null;                 // on: null = not decided, true = sideways, false = the list scrolls
+    row.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; at = x = open === row ? -W : 0; on = e.touches.length === 1 ? null : false; }, {passive: true});
+    row.addEventListener('touchmove', e => {
+      const dx = e.touches[0].clientX - x0, dy = e.touches[0].clientY - y0; if (on === null && Math.hypot(dx, dy) > 6) on = Math.abs(dx) > Math.abs(dy);
+      if (!on) return; e.stopPropagation(); if (e.cancelable) e.preventDefault(); row.classList.add('drag', 'moved');
+      x = Math.min(0, at + dx); if (x < -W) x = -W + (x + W) * .25; row.style.transform = `translateX(${x}px)`;                              // past the button it gives way only a little
+    }, {passive: false});
+    const end = () => { row.classList.remove('drag'); if (on) slide(row, x < -W / 2 ? -W : 0); };
+    row.addEventListener('touchend', end); row.addEventListener('touchcancel', end);
+    row.addEventListener('click', e => { if (open === row) { e.stopImmediatePropagation(); slide(row, 0); } }, true);
+    row.addEventListener('transitionend', () => { if (!row.style.transform) row.classList.remove('moved'); });      // the red field shows only when it is needed: it would shine through at the corners
+    del.onclick = () => { w.style.height = w.offsetHeight + 'px'; void w.offsetHeight; w.classList.add('gone'); w.style.height = 0; open = null;
+      setTimeout(() => { const g = w.parentElement; w.remove(); if (g && !g.children.length) { const t = g.previousElementSibling; if (t && t.matches('h3')) t.remove(); g.remove(); } drop(+row.dataset.i); }, 230); };
+  });
+}
+// the marked field of a row of tabs slides to its new place, front edge first (app.css)
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.seg button'); if (!b) return;
+  const all = [...b.parentElement.children]; b.parentElement.classList.toggle('back', all.indexOf(b) < all.findIndex(x => x.classList.contains('on'))); });
 const ICON = {
   straight: 'M12 2l6 6h-4v14h-4V8H6z',
   flyover: 'M12 2l5 5h-3.5v5h-3V7H7zM2 19c3-5.5 17-5.5 20 0v2.5c-3-5-17-5-20 0z',
@@ -236,7 +271,7 @@ function paint(st) {
 }
 // ---- sheets. Each stops at a few heights (parts of the screen); drag it anywhere, its own list scrolls once it is up
 function sheet(html, f = .52) {
-  $('sheetBody').innerHTML = html; $('sheet').hidden = !html; $('explore').hidden = state !== 'explore' || !!html;
+  const b = $('sheetBody'); b.classList.toggle('fresh', html !== SKEL && !!b.querySelector(':scope>.skel')); b.innerHTML = html; $('sheet').hidden = !html; $('explore').hidden = state !== 'explore' || !!html;
   if (html) { $('sheet').stop(f); $('sheet').scrollTop = 0; }
 }
 function draggable(el, stops, onStop = () => {}) {
@@ -247,7 +282,7 @@ function draggable(el, stops, onStop = () => {}) {
   const move = (y, e, grab) => {
     const dy = y - y0; if (on === null) { if (Math.abs(dy) < 6) return; on = grab || (dy > 0 ? el.scrollTop <= 0 : el.at < max() && el.scrollHeight > el.clientHeight + 2); if (on) { el.classList.add('drag'); y0 = y; } }
     if (!on) return; if (e.cancelable) e.preventDefault(); v = v * .6 + (y - last) * .4; last = y;
-    el.style.maxHeight = Math.max(80, Math.min(vh() * max(), h0 - (y - y0))) + 'px';
+    const h = h0 - (y - y0), top = vh() * max(); el.style.maxHeight = (h > top ? top + (h - top) * .2 : h < 80 ? 80 - (80 - h) * .2 : h) + 'px';      // past its last stop it gives way only a little
   };
   const end = tap => {
     el.classList.remove('drag');
@@ -279,7 +314,17 @@ function localPlaces(q) {
   const t = q.toLowerCase(), sv = LS.get('saved', {}), all = recents().concat(Object.entries(sv).filter(([, v]) => v && v.lat).map(([k, v]) => Object.assign({sub: 'Saved'}, v, {name: v.name || k})));
   const seen = new Set(); return all.filter(p => p.name && p.name.toLowerCase().includes(t) && !seen.has(p.name) && seen.add(p.name)).slice(0, 8);
 }
+// a point somebody sent you: "33.7, 73.05", 33°42'0"N 73°3'0"E, or a map link with the numbers in it
+function pointIn(q) {
+  const n = '(\\d{1,2}\\.\\d+)', dms = [...q.matchAll(/(\d{1,2})°\s*(\d{1,2})['′’]\s*(?:(\d{1,2}(?:\.\d+)?)["″”]?\s*)?([NE])/gi)];
+  let t = q; try { t = decodeURIComponent(q); } catch {}
+  const m = dms.length === 2 ? [0, ...dms.map(x => +x[1] + x[2] / 60 + (x[3] || 0) / 3600)]
+    : t.match(new RegExp(`!3d${n}!4d${n}`)) || t.match(new RegExp(/^\s*https?:/.test(t) ? `[@=/]${n},\\s*\\+?${n}` : `^\\s*\\(?${n}\\s*°?\\s*N?\\s*[,;\\s]\\s*${n}\\s*°?\\s*E?\\)?\\s*$`, 'i'));
+  const la = m && +m[1], lo = m && +m[2]; if (!m || la < 23 || la > 38 || lo < 60 || lo > 78.5) return null;
+  return {name: `${la.toFixed(5)}, ${lo.toFixed(5)}`, lat: la, lon: lo, cat: 'spot', sub: 'Point on the map', dist_km: +(dist(me, [la, lo]) / 1000).toFixed(1)};
+}
 async function searchAPI(q, extra = '') {
+  const at = pointIn(q); if (at) return {items: [at]};
   try { const r = await API(`search?q=${encodeURIComponent(q)}${extra}`); return {items: Array.isArray(r) ? r : []}; }
   catch { return {offline: true, items: localPlaces(q)}; }
 }
@@ -319,7 +364,7 @@ function openPlace(p) {
     <button id="pSave">${ic('star')}Save</button><button id="pShare">${ic('share-fat')}Share</button></div><div id="pLists"></div><div id="pInfo"></div>`);
   $('pDir').onclick = () => directions(null, p);
   $('pStart').onclick = async () => { await directions(null, p); if (routes.length) startNav(); };
-  $('pSave').onclick = () => saveMenu(p);
+  $('pSave').onclick = () => saveMenu(p); showSaved(p);
   $('pShare').onclick = () => Native.share(p.name || 'Location', `https://maps.apple.com/?ll=${p.lat},${p.lon}&q=${encodeURIComponent(p.name || 'Location')}`);
   API(`route?o=${me}&d=${p.lat},${p.lon}&mode=drive&vehicle=${S.vehicle}&driver=${S.driver}&alt=0&book=0`).then(r => { if (place === p && r && r.eta_s) $('pEta').textContent = fmtT(r.eta_s); }).catch(() => {});
   placeDetails(p);
@@ -364,12 +409,13 @@ async function placeDetails(p) {
   let mine = 0;
   box.querySelectorAll('#rate button').forEach(el => el.onclick = () => { mine = +el.dataset.s; $('rvForm').hidden = false;
     box.querySelectorAll('#rate button').forEach(x => x.classList.toggle('on', +x.dataset.s <= mine)); });
-  $('rvPost').onclick = async () => { await POST('review', {key: d.key, stars: mine, text: $('rvText').value, driver: S.driver}); toast('Rating saved'); placeDetails(p); };
+  $('rvPost').onclick = async () => { await POST('review', {key: d.key, stars: mine, text: $('rvText').value, driver: S.driver}); done('Rating saved'); placeDetails(p); };
 }
 function closePlace() { place = null; near.items = []; if (placeMarker) placeMarker.remove(); placeMarker = null; sheet(''); lyPOI.clearLayers(); }
 map.on('click', async e => {
   if (state !== 'explore' || closePanels()) return;
-  const r = await API(`reverse?at=${e.latlng.lat},${e.latlng.lng}`);
+  if (placeMarker) placeMarker.remove(); const pin = placeMarker = L.marker([e.latlng.lat, e.latlng.lng], {icon: pinIcon}).addTo(map);      // the pin at once, its name when it is known
+  const r = await API(`reverse?at=${e.latlng.lat},${e.latlng.lng}`).catch(() => ({name: 'Dropped pin'})); if (placeMarker !== pin) return; if (state !== 'explore') { pin.remove(); placeMarker = null; return; }
   openPlace({name: r.name === 'Unnamed road' ? 'Dropped pin' : r.name, sub: r.area, lat: e.latlng.lat, lon: e.latlng.lng, cat: 'spot'});
 });
 
@@ -377,7 +423,7 @@ map.on('click', async e => {
 function setSaved(k, p) {
   const sp = LS.get('saved', {}); sp[k] = {name: p.name, lat: p.lat, lon: p.lon}; LS.set('saved', sp);
   if (S.driver) API(`places?driver=${encodeURIComponent(S.driver)}&name=${k}&at=${p.lat},${p.lon}`);
-  toast(`${k === 'home' ? 'Home' : 'Work'} saved`);
+  done(`${k === 'home' ? 'Home' : 'Work'} saved`);
 }
 // ------------------------------------------------------------------ directions
 const MODES = {drive: {mode: 'drive', veh: () => S.vehicle}, motorcycle: {mode: 'drive', veh: () => 'motorcycle'}, transit: {mode: 'transit'},
@@ -916,7 +962,7 @@ const REPORTS = [['accident', 'Crash'], ['police', 'Checkpoint'], ['construction
 $('reportPanel').innerHTML = `<div class="phead"><h2>What do you see?</h2></div><button class="xbtn" aria-label="Close">${ic('x')}</button><div class="reports">${REPORTS.map(([k, n]) => `<button data-r="${k}">${disc(k, 1)}${n}</button>`).join('')}</div>`;
 $('reportBtn').onclick = () => { $('reportPanel').hidden = false; };
 $('reportPanel').onclick = async e => { const b = e.target.closest('button'); if (!b) return; $('reportPanel').hidden = true; if (!b.dataset.r) return;
-  await API(`report?o=${me}&kind=${b.dataset.r === 'jam' ? 'accident' : b.dataset.r}`); toast('Noted. Your routes take it into account'); if (Nav.active && /closure|flooding/.test(b.dataset.r)) Nav.reroute(); };
+  await API(`report?o=${me}&kind=${b.dataset.r === 'jam' ? 'accident' : b.dataset.r}`); done('Noted. Your routes take it into account'); if (Nav.active && /closure|flooding/.test(b.dataset.r)) Nav.reroute(); };
 
 // ------------------------------------------------------------------ layers
 let trafficTimer = null;

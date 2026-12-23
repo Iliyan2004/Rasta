@@ -36,17 +36,17 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:0}
 .round{width:50px;height:50px;border-radius:17px;display:grid;place-items:center;font-size:23px}
 #badge{top:calc(var(--top) + 2px);left:16px;display:flex;align-items:center;gap:5px;font:700 17px var(--round);text-shadow:0 0 6px var(--halo),0 0 3px var(--halo),0 0 2px var(--halo);--halo:#fff;pointer-events:none}body.dark #badge{--halo:#0d1323}
 #badge .i{font-size:22px}#badge span{font-weight:600;font-size:15px;color:var(--sub);max-width:52vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px}
-#fabs{right:12px;bottom:calc(var(--float) + 12px);display:flex;flex-direction:column;gap:9px;transition:bottom .35s var(--ease),opacity .2s}#fabs #locBtn{color:var(--blue)}#tiltBtn{font:800 16px var(--round)}
+#fabs{right:12px;bottom:calc(var(--float) + 12px);display:flex;flex-direction:column;gap:9px;transition:bottom .28s var(--ease),opacity .2s}#fabs #locBtn{color:var(--blue)}#tiltBtn{font:800 16px var(--round)}
 #compass{right:12px;top:calc(var(--top) + 2px)}
 #compass span{width:14px;height:26px;background:linear-gradient(var(--blue) 50%,var(--faint) 50%);clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 body.navigating #compass{top:auto;bottom:calc(var(--float) + 12px);right:auto;left:84px;width:44px;height:44px}
-.mapboxgl-ctrl-bottom-left{bottom:calc(var(--float) + 4px)!important;transition:bottom .35s var(--ease)}
+.mapboxgl-ctrl-bottom-left{bottom:calc(var(--float) + 4px)!important;transition:bottom .28s var(--ease)}
 .mapboxgl-ctrl-attrib{font-size:10px}
 
 /* ---------- sheets */
 .sheet{left:0;right:0;bottom:0;max-width:560px;margin:0 auto;max-height:50vh;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:0 16px var(--bot);
-  background:var(--sheet);border-radius:26px 26px 0 0;box-shadow:0 -4px 24px rgba(16,25,54,.16);transition:max-height .38s var(--ease)}
-.sheet:not([hidden]){animation:up .36s var(--ease)}
+  background:var(--sheet);border-radius:26px 26px 0 0;box-shadow:0 -4px 24px rgba(16,25,54,.16);transition:max-height .28s var(--ease)}
+.sheet:not([hidden]){animation:up .28s var(--ease)}
 @keyframes up{from{transform:translateY(60px);opacity:0}}
 .sheet.drag{transition:none}
 .grab{height:20px;margin:0 -16px;position:sticky;top:0;z-index:3;display:grid;place-items:center;touch-action:none}
@@ -54,6 +54,7 @@ body.navigating #compass{top:auto;bottom:calc(var(--float) + 12px);right:auto;le
 .xbtn{position:absolute;top:20px;right:16px;width:32px;height:34px;border-radius:12px;background:var(--fill);color:var(--sub);display:grid;place-items:center;font-size:15px;z-index:4}
 .xbtn::before{content:"";position:absolute;inset:-7px}
 .panel{z-index:40;max-height:86vh;padding-top:20px}
+body:not(.navigating) .panel{box-shadow:0 0 0 100vmax rgba(8,12,30,.38)}      /* one thing at a time: the rest steps back */
 .panel>.phead{display:flex;align-items:center;min-height:34px;margin-bottom:14px}
 
 /* ---------- lists and buttons */
@@ -73,18 +74,31 @@ body.navigating #compass{top:auto;bottom:calc(var(--float) + 12px);right:auto;le
 .row.set select{color:var(--sub);text-align:right;-webkit-appearance:none;appearance:none;max-width:52vw;direction:rtl}
 .empty{padding:26px 14px;text-align:center;color:var(--sub);font-size:15px}
 input[type=checkbox]{-webkit-appearance:none;appearance:none;width:51px;height:31px;border-radius:16px;background:var(--fill2);position:relative;flex:none;margin:0;transition:background .25s}
-input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .25s var(--ease)}
+input[type=checkbox]::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .25s var(--ease),width .18s}
 input[type=checkbox]:checked{background:var(--green)}input[type=checkbox]:checked::after{transform:translateX(20px)}
+label:active>input[type=checkbox]::after{width:33px}label:active>input[type=checkbox]:checked::after{transform:translateX(14px)}      /* the knob stretches towards where it will go */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 18px;border-radius:15px;background:var(--fill);color:var(--blue);font:700 16px var(--round)}
 .btn.primary{background:var(--act);color:#fff}.btn.wide{width:100%;min-height:52px;font-size:17px}
 .btns{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 4px}
-.chip{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 13px;border-radius:13px;background:var(--fill);font-size:15px;font-weight:600;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 13px;border-radius:13px;background:var(--fill);font-size:15px;font-weight:600;white-space:nowrap;position:relative}
+.chip::before,.sw::before,.csw::before{content:"";position:absolute;inset:-5px -4px}.sw,.csw{position:relative}      /* easier to hit than it looks */
 .chip .i{font-size:16px;color:var(--sub)}.chip.on{background:var(--act);color:#fff}.chip.on .i{color:#fff}
 .chip select{-webkit-appearance:none;appearance:none;font-weight:600;max-width:42vw}select option{color:#111}
-.filters,.opts{display:flex;gap:8px;overflow-x:auto;margin:10px -16px;padding:0 16px}.filters>*,.opts>*{flex:none}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:15px;padding:3px}
-.seg button{min-height:38px;border-radius:12px;font-size:15px;font-weight:500}.seg button.on{background:var(--sheet);box-shadow:0 1px 5px rgba(0,0,0,.14);font-weight:600}
-body.dark .seg button.on{background:var(--fill2)}
+.filters,.opts{display:flex;gap:8px;overflow-x:auto;margin:4px -16px;padding:6px 16px}.filters>*,.opts>*{flex:none}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:15px;padding:3px;position:relative;isolation:isolate;--n:2;--at:0}
+.seg button{min-height:38px;border-radius:12px;font-size:15px;font-weight:500}.seg button.on{font-weight:600}
+.seg:has(:nth-child(3)){--n:3}.seg:has(:nth-child(2).on){--at:1}.seg:has(:nth-child(3).on){--at:2}
+.seg::before{content:"";position:absolute;z-index:-1;top:3px;bottom:3px;left:calc(3px + (100% - 6px)*var(--at)/var(--n));right:calc(3px + (100% - 6px)*(var(--n) - 1 - var(--at))/var(--n));border-radius:12px;background:var(--sheet);box-shadow:0 1px 5px rgba(0,0,0,.14);
+  transition:left .28s var(--ease),right .14s var(--ease)}.seg.back::before{transition-duration:.14s,.28s}.seg.modes::before{display:none}
+body.dark .seg::before{background:var(--fill2)}
+
+/* hold to confirm, push aside to delete, new content after its placeholder */
+.hold{position:relative;overflow:hidden;isolation:isolate;touch-action:manipulation}.hold::after{content:"";position:absolute;inset:0;z-index:-1;background:color-mix(in srgb,var(--red) 28%,transparent);transform:scaleX(0);transform-origin:0 50%;transition:transform .2s var(--ease)}
+.hold.held::after{transform:none;transition:transform var(--hold) linear}
+.swipe{position:relative;overflow:hidden}.swipe .row{background:var(--group);touch-action:pan-y;transition:transform .22s var(--ease)}.swipe .row:active{background:var(--fill)}.swipe .row.drag{transition:none}
+.swipe .del{position:absolute;visibility:hidden;top:0;right:0;bottom:0;width:88px;background:var(--red);color:#fff;font-weight:600}.swipe+.swipe .row::before{content:"";position:absolute;top:0;left:64px;right:0;border-top:.5px solid var(--line)}
+.swipe:has(.moved) .del{visibility:visible}.swipe.gone{opacity:0;transition:height .22s var(--ease),opacity .16s}
+.fresh{animation:fresh .2s ease-out}@keyframes fresh{from{opacity:0;transform:translateY(6px)}}
 
 /* ---------- home */
 .hrow{display:flex;align-items:center;gap:12px}
@@ -103,6 +117,7 @@ body.dark .seg button.on{background:var(--fill2)}
 .kinds{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 4px;padding:4px 0}
 .kinds button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:500;letter-spacing:-.01em}
 .kinds .disc{width:52px;height:52px;border-radius:18px;font-size:26px}
+.kinds .all .disc{background:var(--fill);color:var(--sub)}#chips:not(.whole)>:nth-child(n+8):not(.all),#chips.whole>.all{display:none}#chips.whole>:nth-child(n+8){animation:fresh .2s ease-out}
 .week{padding:14px 16px}.week .nums{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
 .week b{display:block;white-space:nowrap;font:800 21px/1.3 var(--round);letter-spacing:-.025em;font-variant-numeric:tabular-nums}.week span{font-size:13px;color:var(--sub)}
 .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:74px;margin-top:12px;text-align:center}
@@ -121,6 +136,8 @@ body.dark .seg button.on{background:var(--fill2)}
 .rv{padding:12px 14px;font-size:15px}.rv+.rv{border-top:.5px solid var(--line)}
 textarea,.field2{width:100%;background:var(--fill);border-radius:12px;padding:10px 12px;font-size:16px;min-height:44px}
 .form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px}.form>*{flex:1 1 28%;min-width:0}
+
+.tiles .pop .i{animation:pop .28s var(--ease)}@keyframes pop{45%{transform:scale(1.35)}}
 
 /* ---------- directions */
 #dirHeader h2{font-size:26px;margin-bottom:12px}
@@ -152,12 +169,12 @@ input.arrive{height:40px;padding:0 10px;border-radius:13px;background:var(--fill
 
 /* ---------- driving */
 #navTop{top:var(--top);left:8px;right:8px;max-width:560px;margin:0 auto}
-#navTop:not([hidden]){animation:down .4s var(--ease)}@keyframes down{from{transform:translateY(-60px);opacity:0}}
+#navTop:not([hidden]){animation:down .28s var(--ease)}@keyframes down{from{transform:translateY(-60px);opacity:0}}
 .banner{background:var(--ink);color:#fff;border-radius:26px;overflow:hidden;box-shadow:0 8px 26px rgba(8,12,30,.34);transition:background .35s}
 #navTop.now .banner{background:var(--act)}#navTop.lvl.up .banner{background:#5a24d8}#navTop.lvl.down .banner{background:#087a74}#navTop.lvl.ground .banner{background:#3c4668}
 .turn{display:flex;align-items:center;gap:12px;padding:15px 18px 13px 14px;min-height:98px}
 .mIcon svg{width:66px;height:66px;fill:#fff;display:block}.mText{min-width:0;flex:1}
-.banner.morph .turn>*{animation:morph .35s var(--ease)}@keyframes morph{from{opacity:0;transform:translateX(16px)}}
+.banner.morph .turn>*{animation:morph .28s var(--ease)}@keyframes morph{from{opacity:0;transform:translateX(16px)}}
 .mDist{font:800 42px/1 var(--round);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .mRoad{font:600 21px/1.18 var(--round);margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .turnbar{height:5px;background:rgba(255,255,255,.16)}.turnbar i{display:block;height:100%;background:var(--amber);transform-origin:0 50%;transition:transform .5s linear}#navTop.now .turnbar i{background:#fff}
@@ -185,7 +202,8 @@ input.arrive{height:40px;padding:0 10px;border-radius:13px;background:var(--fill
 #faster{left:8px;right:8px;bottom:calc(var(--float) + 10px);max-width:544px;margin:0 auto;border-radius:22px;padding:14px 14px 14px 18px;display:flex;align-items:center;gap:8px;z-index:12}#faster>div{flex:1;min-width:0}#faster b{display:block}
 body.offer #navFabs,body.offer #speed,body.tripmenu #navFabs,body.tripmenu #speed,body.offer #compass,body.tripmenu #compass{visibility:hidden}
 body.intunnel #map canvas{filter:brightness(.72) saturate(.85)}#map canvas{transition:filter .6s}
-.toast{position:fixed;left:50%;top:calc(var(--top) + 52px);transform:translateX(-50%);z-index:80;width:max-content;max-width:88vw;padding:12px 20px;border-radius:17px;text-align:center;background:#101936;color:#fff;font-size:15px;font-weight:600;box-shadow:var(--shadow);animation:toast .3s var(--ease)}
+.toast{position:fixed;left:50%;top:calc(var(--top) + 52px);transform:translateX(-50%);z-index:80;width:max-content;max-width:88vw;padding:12px 20px;border-radius:17px;text-align:center;background:#101936;color:#fff;font-size:15px;font-weight:600;box-shadow:var(--shadow);animation:toast .28s var(--ease)}
+.tick{width:20px;height:20px;margin:-4px 8px -5px -4px;fill:none;stroke:#3ddc97;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}.tick path{stroke-dasharray:1;animation:tick .28s .08s ease-out backwards}@keyframes tick{from{stroke-dashoffset:1}}
 @keyframes toast{from{opacity:0;transform:translate(-50%,-14px)}}
 body.navigating .toast{top:auto;bottom:calc(var(--float) + 90px)}
 

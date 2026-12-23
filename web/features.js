@@ -159,10 +159,15 @@ function saveMenu(p) {
     <div class="group">${Object.keys(L_).map(n => row(n === 'Favourites' ? 'star' : n === 'Want to go' ? 'flag' : 'list', `data-n="${esc(n)}"`, n, L_[n].some(at))).join('')}
     <button class="row set" data-new="1"><i class="disc sq" style="background-color:var(--faint)">${ic('plus')}</i><span class="t">New list</span></button></div>`);
   box.querySelectorAll('.row').forEach(b => b.onclick = () => {
-    if (b.dataset.s) { setSaved(b.dataset.s, p); box.hidden = true; return Home.render(); }
+    if (b.dataset.s) { setSaved(b.dataset.s, p); box.hidden = true; showSaved(p, true); return Home.render(); }
     let n = b.dataset.n; if (b.dataset.new) { n = prompt('Name of the list'); if (!n) return; }
-    toast(saveTo(n, p) ? `Saved to ${n}` : `Removed from ${n}`); box.hidden = true; Home.render();
+    saveTo(n, p) ? done(`Saved to ${n}`) : toast(`Removed from ${n}`); box.hidden = true; Home.render(); showSaved(p, true);
   });
+}
+// the star of the place on the screen: blue once it is saved
+function showSaved(p, now) {
+  const b = $('pSave'); if (!b || place !== p) return; const at = x => x && Math.abs(x.lat - p.lat) < 1e-4 && Math.abs(x.lon - p.lon) < 1e-4, on = Object.values(lists()).flat().concat(Object.values(LS.get('saved', {}))).some(at);
+  b.setAttribute('aria-pressed', on); b.lastChild.textContent = on ? 'Saved' : 'Save'; b.classList.toggle('pop', !!now && on);
 }
 function showLists() {
   closePanels(); show('explore'); const L_ = lists();
@@ -170,15 +175,15 @@ function showLists() {
   $('sheetBody').querySelectorAll('.row').forEach(el => el.onclick = () => {
     const [n, a] = Object.entries(lists())[+el.dataset.i]; lyPOI.clearLayers();
     if (!a.length) return toast('Nothing in this list yet. Open a place and tap Save');
-    showPlaces(n, a, p => p.sub || p.cat || ''); });
+    showPlaces(n, a, p => p.sub || p.cat || '', p => { saveTo(n, p); Home.render(); }); });
 }
 // a titled list of places, with their pins on the map
-function showPlaces(title, a, kind) {
-  lyPOI.clearLayers();
-  a.forEach(p => spot(Icons.kind(kind(p), p.name), p).on('click', () => openPlace(p)).addTo(lyPOI));
+function showPlaces(title, a, kind, drop) {
+  const gone = new Set(), pins = () => { lyPOI.clearLayers(); a.forEach(p => gone.has(p) || spot(Icons.kind(kind(p), p.name), p).on('click', () => openPlace(p)).addTo(lyPOI)); }; pins();
   fitAbove(a.map(p => [p.lat, p.lon]));
   sheet(`<div class="title"><h2>${esc(title)}</h2></div><div class="group">` + a.map((p, i) => rowHTML(i, Icons.kind(kind(p), p.name), p.name, fmtD(dist(me, [p.lat, p.lon])) + ' away')).join('') + '</div>');
   $('sheetBody').querySelectorAll('.row').forEach(el => el.onclick = () => openPlace(a[+el.dataset.i]));
+  if (drop) swipable($('sheetBody'), i => { gone.add(a[i]); drop(a[i]); gone.size < a.length ? pins() : showLists(); });
 }
 const fitAbove = pts => map.fitBounds(L.latLngBounds(pts), {paddingTopLeft: [50, 90], paddingBottomRight: [50, innerHeight * .5 + 30], maxZoom: 16});
 
@@ -194,7 +199,7 @@ function placeExtras(p, d) {
     $('fSend').onclick = async () => {
       const st = $('fStatus').value, pr = parseFloat($('fPrice').value);
       await POST('fuel_status', {name: p.name, lat: p.lat, lon: p.lon, status: st === 'queue' ? 'open' : st, queue_min: st === 'queue' ? 15 : null, price: isFinite(pr) ? pr : (f && f.price) || null});
-      toast('Saved'); placeDetails(p);
+      done('Saved'); placeDetails(p);
     };
   }
   if (d.tags.opening_hours || !Object.keys(d.tags).length || p.cat === 'place' || p.cat === 'road') return;
@@ -202,7 +207,7 @@ function placeExtras(p, d) {
   $('addHours').onclick = () => {
     $('addHours').outerHTML = `<div class="form"><select class="field2" id="hDays"><option value="Mo-Su">Every day</option><option value="Mo-Sa">Mon to Sat</option><option value="Mo-Fr">Mon to Fri</option><option value="Sa-Th">Sat to Thu</option></select>
       <input class="field2" type="time" id="hOpen" value="09:00"><input class="field2" type="time" id="hClose" value="22:00"><button class="btn" id="h24">Open 24 hours</button><button class="btn primary" id="hSave">Save</button></div>`;
-    const save = async oh => { const r = await POST('place_edit', {lat: p.lat, lon: p.lon, name: p.name, opening_hours: oh}); toast(r.ok ? 'Hours saved' : r.error); if (r.ok) placeDetails(p); };
+    const save = async oh => { const r = await POST('place_edit', {lat: p.lat, lon: p.lon, name: p.name, opening_hours: oh}); if (!r.ok) return toast(r.error); done('Hours saved'); placeDetails(p); };
     $('h24').onclick = () => save('24/7'); $('hSave').onclick = () => save(`${$('hDays').value} ${$('hOpen').value}-${$('hClose').value}`);
   };
 }
@@ -230,12 +235,13 @@ function showTimeline() {
   $('sheetBody').querySelectorAll('.row').forEach(el => el.onclick = () => {
     const t = tl[+el.dataset.i]; lyRoute.clearLayers(); if (!t.c || t.c.length < 2) return;
     L.polyline(t.c, {color: '#fff', weight: 10}).addTo(lyRoute); L.polyline(t.c, {color: tint().route, weight: 7}).addTo(lyRoute); $('sheet').stop(.5); fitAbove(t.c); });
+  swipable($('sheetBody'), i => { LS.set('timeline', LS.get('timeline', []).filter(t => t.ts !== tl[i].ts)); lyRoute.clearLayers(); Home.render(); if (!LS.get('timeline', []).length) showTimeline(); });
 }
 function saveParking(p, meterMin) {
   LS.set('parking', {lat: p[0], lon: p[1], ts: Date.now() / 1000, due: meterMin ? Date.now() / 1000 + meterMin * 60 : null});
   // ten minutes before the time is up, or half-way through a short stay
   Native.remind(meterMin ? Date.now() / 1000 + Math.max(meterMin * 30, (meterMin - 10) * 60) : 0, meterMin ? 'Your parking time is almost up' : null);
-  Home.render(); toast('Your parking spot is saved');
+  Home.render(); done('Your parking spot is saved');
 }
 function showParking() {
   const pk = LS.get('parking', null); if (!pk) return; closePanels();
@@ -247,17 +253,18 @@ function showParking() {
     <h3>Remind me before the time is up</h3><div class="filters">${[30, 60, 120, 240].map(m => chip(m, fmtT(m * 60))).join('')}</div>`);
   $('pkWalk').onclick = () => { mode = 'walk'; document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.mode === 'walk')); directions(null, {name: 'Parked car', lat: pk.lat, lon: pk.lon, cat: 'parking'}); };
   $('sheetBody').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { saveParking([pk.lat, pk.lon], +b.dataset.m); LS.set('parking', Object.assign(LS.get('parking'), {ts: pk.ts})); showParking(); });
-  $('pkClear').onclick = () => { Native.remind(0, null); localStorage.removeItem('parking'); Home.render(); sheet(''); lyPOI.clearLayers(); };
+  hold($('pkClear'), 'forget where the car is', () => { Native.remind(0, null); localStorage.removeItem('parking'); Home.render(); sheet(''); lyPOI.clearLayers(); }, 700);
 }
 
 // =================================================================== 10. explore nearby with filters
 const NEAR = [['fuel', 'Petrol'], ['restaurant', 'Food'], ['mosque', 'Mosques'], ['cafe', 'Cafés'], ['atm', 'Cash'], ['hospital', 'Hospitals'], ['pharmacy', 'Pharmacy'], ['market', 'Shops'],
   ['cng', 'CNG'], ['ev', 'EV charging'], ['parking', 'Parking'], ['hotel', 'Hotels'], ['metro', 'Metro'], ['police', 'Police'], ['rest', 'Rest areas'], ['park', 'Parks']];
 const nearKind = k => ({market: 'shop', metro: 'transit'}[k] || k);
-$('chips').innerHTML = NEAR.map(([k, n]) => `<button data-kind="${k}">${disc(nearKind(k))}${n}</button>`).join('');
+// the seven most wanted; the last field opens the rest
+$('chips').innerHTML = NEAR.map(([k, n]) => `<button data-kind="${k}">${disc(nearKind(k))}${n}</button>`).join('') + `<button class="all"><i class="disc">${ic('dots-three')}</i>More</button>`;
 let near = {kind: null, items: [], filter: 'near', label: ''};
 $('chips').onclick = async e => {
-  const b = e.target.closest('button'); if (!b) return;
+  const b = e.target.closest('button'); if (!b) return; if (b.className === 'all') { $('chips').classList.add('whole'); return $('explore').stop(.92); }
   const n = near = {kind: b.dataset.kind, items: [], filter: 'near', label: b.textContent.trim()};
   // around you, or around the middle of the map when you are looking somewhere else
   const c = map.getCenter(); n.from = dist(me, [c.lat, c.lng]) > 15000 && map.getZoom() > 9 ? [c.lat, c.lng] : me;

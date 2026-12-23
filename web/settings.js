@@ -19,7 +19,7 @@ function openSettings() {
       ${setRow('speaker-high', '#ff3b30', 'Voice', choice('voiceSel', {ur: 'اردو', en: 'English', off: 'Off'}, S.voice), '', 'label')}</div>
     <h3>Look</h3><div class="seg" id="appearance">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" class="${k === look ? 'on' : ''}">${n}</button>`).join('')}</div>
     <h3>Learning</h3><div class="group">${setRow('heart', '#30a46c', 'Learn from my drives', toggle('shareData', S.share), '', 'label')}${setRow('play', '#8e8e93', 'Demo drive', toggle('simGps', S.sim), '', 'label')}
-      <button class="row set plain" id="delData" style="color:var(--red)">Forget everything learned and saved</button></div>
+      <button class="row set plain" id="delData" style="color:var(--red)">Hold to forget everything</button></div>
     <div class="note" style="margin:0 16px 8px">What Rasta learns from your drives stays on this iPhone. A demo drive runs along the route without GPS, three times as fast.</div>`);
   const on = (id, f) => { const e = $(id); if (e) e[e.matches('button') ? 'onclick' : 'onchange'] = () => f(e); };
   on('proName', e => { S.name = e.value.trim(); saveS(); initial(); el.querySelector('.avatar').textContent = $('avatar').textContent; });
@@ -27,7 +27,7 @@ function openSettings() {
   on('vehSel', e => { S.vehicle = e.value; saveS(); }); on('voiceSel', e => { S.voice = e.value; saveS(); if (e.value !== 'off') speak(e.value === 'ur' ? 'دائیں مڑیں' : 'Turn right'); });
   on('shareData', e => { S.share = e.checked; saveS(); }); on('simGps', e => { S.sim = e.checked; saveS(); });
   on('myCarBtn', () => MyCar.open());
-  on('delData', async () => { if (!confirm('Forget your saved places, trips and everything learned from your driving?')) return; await API(`forget?driver=${encodeURIComponent(S.driver)}`); localStorage.clear(); location.reload(); });
+  hold($('delData'), 'erase your places, trips and everything learned', async () => { await API(`forget?driver=${encodeURIComponent(S.driver)}`); localStorage.clear(); location.reload(); }, 2000);
   if ($('vehCol')) $('vehCol').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.vehColour = b.dataset.c; saveS(); $('vehCol').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('appearance').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('appearance').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     S.dark = b.dataset.t === 'auto' ? null : b.dataset.t === 'dark'; saveS(); S.dark === null ? autoDark() : setDark(S.dark); };

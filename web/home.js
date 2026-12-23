@@ -16,6 +16,7 @@ const Home = (() => {
     $('homeRecent').innerHTML = rec.length ? '<h3>Recent</h3><div class="group">' + rec.map((p, i) => rowHTML(i, Icons.kind(p.cat === 'poi' || p.cat === 'place' ? p.sub || 'city' : p.cat, p.name), p.name, esc(p.sub || ''),
       `<span class="goto" role="button" aria-label="Directions to ${esc(p.name)}">${ic('arrow-bend-up-right')}</span>`)).join('') + '</div>' : '';
     $('homeRecent').querySelectorAll('.row').forEach(b => b.onclick = e => { const p = rec[+b.dataset.i]; e.target.closest('.goto') ? directions(null, p) : openPlace(p); });
+    swipable($('homeRecent'), i => { LS.set('recents', recents().filter(p => p.name !== rec[i].name)); render(); });
     week();
   }
   async function minutes() {

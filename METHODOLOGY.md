@@ -164,6 +164,8 @@ Decided once and kept in code, so there is nothing to tune: a setting exists onl
 - **Street lights and signals** stand along the roads in 3D, a little larger than life so that the driving camera sees them. In the dark the lamps glow and light the road. Main roads have them unless the map says unlit, on the median or, where it is too narrow, at the kerb; smaller roads only where a lamp is mapped or photographed. A signal shows all three colours: which one is lit is not known. About 480 signals are mapped in the whole country.
 - **On the map** signals are marked, and you can switch on toll plazas, bus stops and parking. Speed cameras, checkpoints and speed breakers are too rarely mapped in Pakistan to be a layer you could trust; the ones we know are announced on your way.
 - **Home** shows the minutes to Home and Work now; Work comes first before 1 pm, Home after.
+- **Movement** explains what happened and is over in less than 300 ms; the driving screen has none beyond the turn card. What cannot be taken back must be held until its button is full. Saving draws a tick, rows are deleted by pushing them to the left, and touch areas are larger than they look. Nearby shows the seven most wanted kinds first, the rest behind More.
+- **Search** also takes a point somebody sent you: coordinates in the usual ways of writing them, or a long map link that has them in it. Short links would need the internet.
 
 ## 11. Build phases
 1. OSM + elevation → turn-aware graph → CCH static routing (car, motorcycle, walk, bike).
