@@ -119,9 +119,7 @@ def departure_advice(eng, o, d, veh, prof, base_ctx, Context, offsets_min=(-30, 
     if not res: return {"error": "no route"}
     now = next((r for r in res if r["offset_min"] == 0), res[0])
     best = min(res, key=lambda r: r["eta_s"])
-    tip = (f"Leave at {best['depart']} instead of {now['depart']} to save {(now['eta_s'] - best['eta_s']) / 60:.0f} min"
-           if now["eta_s"] - best["eta_s"] > 120 else "Now is a good time to leave")
-    return {"options": res, "best": best, "tip": tip}
+    return {"options": res, "best": best, "save_s": max(0, now["eta_s"] - best["eta_s"])}
 
 
 # ---------------------------------------------------------------- fuel / CNG status + fuel stop

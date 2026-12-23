@@ -30,7 +30,9 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { au
 
 // ------------------------------------------------------------------ helpers
 const fmtD = m => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`;
-const fmtT = s => { s = Math.round(s / 60); return s < 60 ? `${Math.max(1, s)} min` : `${Math.floor(s / 60)} hr` + (s % 60 ? ` ${s % 60} min` : ''); };
+// how long something takes, the same everywhere: "3hrs 10mins". A time with a colon is always a time of day
+const spell = s => { const m = Math.max(1, Math.round(s / 60)), h = Math.floor(m / 60), part = (n, unit) => n ? [[n, unit + (n > 1 ? 's' : '')]] : []; return [...part(h, 'hr'), ...part(m % 60, 'min')]; };
+const fmtT = s => spell(s).map(p => p.join('')).join(' ');
 const clock = s => new Date(Date.now() + s * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
 const dist = (a, b) => map.distance(a, b);
 function toast(t, ms = 2500) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => e.hidden = true, ms); }
@@ -382,7 +384,7 @@ const MODES = {drive: {mode: 'drive', veh: () => S.vehicle}, motorcycle: {mode: 
   walk: {mode: 'drive', veh: () => 'walk'}, bicycle: {mode: 'drive', veh: () => 'bicycle'}};
 (function fillLeave() { const s = $('leave'); const add = (l, v) => s.add(new Option(l, v));
   const iso = d => new Date(d - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  [15, 30, 60, 120].forEach(m => add(`Leave in ${m < 60 ? m + ' min' : m / 60 + ' hr'}`, iso(Date.now() + m * 60000)));
+  [15, 30, 60, 120].forEach(m => add(`Leave in ${fmtT(m * 60)}`, iso(Date.now() + m * 60000)));
   const t = new Date(); t.setDate(t.getDate() + 1); t.setHours(8, 0, 0, 0); add('Tomorrow 8:00 AM', iso(t)); })();
 async function directions(f, t) {
   from = f; to = t;
@@ -415,17 +417,16 @@ function routeQuery(m, preview = true) {
     driver: S.driver, when: $('leave').value, fuel_low: $('optFuel').checked ? 1 : 0, book: preview ? 0 : 1, alt: preview ? 1 : 0});
   return q;
 }
-const shortT = s => s < 3600 ? fmtT(s) : s < 36000 ? `${Math.floor(s / 3600)}:${String(Math.round(s % 3600 / 60) % 60).padStart(2, '0')} h` : `${Math.round(s / 3600)} h`;
 async function prefetchModes() {   // times under each way of travelling; nobody walks or cycles 40 km
   const far = dist(origin(), [to.lat, to.lon]) > 40000;
   const goal = to, start = origin().join();
   for (const m of ['drive', 'motorcycle', 'transit', 'walk', 'bicycle']) {      // one after the other: together they would hold up the route you asked for
     if (to !== goal || state !== 'directions' || origin().join() !== start && from) return;
     if (far && /transit|walk|bicycle/.test(m)) { document.querySelector(`#modes [data-mode=${m}] span`).textContent = '–'; continue; }
-    if (m === mode && routes.length) { document.querySelector(`#modes [data-mode=${m}] span`).textContent = shortT(routes[0].eta_s); continue; }
+    if (m === mode && routes.length) { document.querySelector(`#modes [data-mode=${m}] span`).textContent = fmtT(routes[0].eta_s); continue; }
     await API('route?' + routeQuery(m).toString().replace('alt=1', 'alt=0')).then(r => {
       if (to !== goal) return;
-      const b = document.querySelector(`#modes [data-mode=${m}] span`); if (b && !(m === mode && routes.length)) b.textContent = r && r.eta_s ? shortT(r.eta_s) : '–';
+      const b = document.querySelector(`#modes [data-mode=${m}] span`); if (b && !(m === mode && routes.length)) b.textContent = r && r.eta_s ? fmtT(r.eta_s) : '–';
     }).catch(() => {});
   }
 }
@@ -489,7 +490,7 @@ function drawRoutes() {
 const spot = (k, p) => L.marker([p.lat, p.lon], {icon: L.divIcon({iconSize: [30, 30], html: `<div class="spot">${disc(k)}</div>`})});
 function listRoutes() {
   { const r0 = routes[0], b = document.querySelector(`#modes [data-mode=${mode}] span`);   // the chosen tab shows exactly the first route's time
-    if (r0 && b) b.textContent = shortT(r0.eta_s); }
+    if (r0 && b) b.textContent = fmtT(r0.eta_s); }
   const warn = (icon, t, calm) => `<div class="warn${calm ? ' calm' : ''}">${ic(icon)}<span>${t}</span></div>`;
   sheet('<div class="group">' + routes.map((r, i) => { const F = r.features || {}, tolls = Math.round(F.tolls || 0);
     return `<div class="route ${i === sel ? 'sel' : ''}" data-i="${i}"><div>
@@ -508,7 +509,7 @@ function listRoutes() {
     $('extra').querySelectorAll('.st').forEach(el => el.onclick = () => { const s = st[+el.dataset.i]; if (s.at) { $('sheet').stop(.5); map.ml.flyTo({center: [s.at[1], s.at[0]], zoom: 17, offset: [0, -innerHeight * .2]}); } }); };
   $('adviceBtn').onclick = async () => { more(SKEL); const a = await API(`depart_advice?o=${origin()}&d=${to.lat},${to.lon}&vehicle=${MODES[mode].veh ? MODES[mode].veh() : S.vehicle}&driver=${S.driver}`);
     const t12 = t => hm(...t.split(':'));
-    more(`<h3>${esc(a.tip)}</h3><div class="group">` + a.options.map(o => `<div class="info"><div>Leave ${t12(o.depart)}</div><span class="sub">${fmtT(o.eta_s)}, there at ${t12(o.arrive)}</span></div>`).join('') + '</div>'); };
+    more(`<h3>${a.save_s > 120 ? `Leave at ${t12(a.best.depart)} to save ${fmtT(a.save_s)}` : 'Now is a good time to leave'}</h3><div class="group">` + a.options.map(o => `<div class="info"><div>Leave ${t12(o.depart)}</div><span class="sub">${fmtT(o.eta_s)}, there at ${t12(o.arrive)}</span></div>`).join('') + '</div>'); };
 }
 const SKEL = '<div class="skel"></div><div class="skel s2"></div><div class="skel"></div><div class="skel s2"></div>';
 function showTransit(r) {
@@ -787,8 +788,8 @@ const Nav = {
       $('then').hidden = false; put('then', 'innerHTML', `Then ${svg(/^Arrive/.test(nn.text) || nn.kind === 'arrive' ? 'arrive' : nn.kind === 'start' ? 'straight' : nn.kind || 'straight')}<b>${esc(stepLabel(nn))}</b>`); }
     else $('then').hidden = true;
     const rem = this.remaining();
-    const mins = Math.max(1, Math.round(rem / 60)), km = (this.total - this.cur()) / 1000;
-    put('etaAt', 'textContent', clock(rem).replace(/\s?[AP]M$/i, '')); put('etaMin', 'textContent', mins < 60 ? mins : `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`); put('etaUnit', 'textContent', mins < 60 ? 'min' : 'hours'); put('etaKm', 'textContent', km < 10 ? km.toFixed(1) : Math.round(km));
+    const km = (this.total - this.cur()) / 1000;
+    put('etaAt', 'textContent', clock(rem)); put('etaLeft', 'innerHTML', spell(rem).map(([n, unit]) => `<b>${n}</b><small>${unit}</small>`).join('')); put('etaKm', 'textContent', km < 10 ? km.toFixed(1) : Math.round(km));
     const cs = st[k]; $('limit').hidden = !(cs && cs.speed_limit); put('limit', 'textContent', cs && cs.speed_limit || '');
     put('curSpd', 'textContent', Math.round(meSpeed));
     // the speed turns red as it nears the limit (from 85 % of it, fully red at the limit)

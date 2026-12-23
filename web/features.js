@@ -1,6 +1,6 @@
 // Rasta: stops, route options, arrive by, saved lists, trips, parking, nearby places, measuring, hazards ahead and faster routes. Extends app.js.
 'use strict';
-const ago = ts => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : `${Math.round(m / 1440)} d ago`; };
+const ago = ts => { const m = Math.round((Date.now() / 1000 - ts) / 60); return m < 1 ? 'just now' : m < 1440 ? `${fmtT(m < 60 ? m * 60 : Math.round(m / 60) * 3600)} ago` : `${Math.round(m / 1440)} day${m < 2160 ? '' : 's'} ago`; };
 const isoLocal = d => new Date(d - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 S.avoid = S.avoid || []; S.access = S.access || 'walk';
 
@@ -189,7 +189,7 @@ function placeExtras(p, d) {
   const fuel = /fuel|petrol|cng/i.test((p.sub || '') + ' ' + (d.tags.amenity || '')) || d.fuel, f = d.fuel;
   if (fuel) {
     box.insertAdjacentHTML('beforeend', `<div class="group"><div class="info">${ic('gas-pump')}<div>${f && f.price ? `<b>Rs ${f.price}</b> a litre <span class="sub">${ago(f.ts)}</span>` : '<span class="sub">No price noted yet</span>'}
-      ${f && f.status ? `<br><span class="${f.status === 'closed' ? 'closed' : 'open'}">${f.status === 'closed' ? 'Closed' : f.queue_min ? `Queue of about ${f.queue_min} min` : 'Open'}</span>` : ''}</div></div>
+      ${f && f.status ? `<br><span class="${f.status === 'closed' ? 'closed' : 'open'}">${f.status === 'closed' ? 'Closed' : f.queue_min ? `Queue of about ${fmtT(f.queue_min * 60)}` : 'Open'}</span>` : ''}</div></div>
       <div class="form"><input class="field2" id="fPrice" type="number" inputmode="decimal" step="0.01" placeholder="Rs / litre"><select class="field2" id="fStatus"><option value="open">Open</option><option value="queue">Queue</option><option value="closed">Closed</option></select><button class="btn" id="fSend">Save</button></div></div>`);
     $('fSend').onclick = async () => {
       const st = $('fStatus').value, pr = parseFloat($('fPrice').value);
@@ -244,7 +244,7 @@ function showParking() {
   const chip = (m, t) => `<button class="chip" data-m="${m}">${t}</button>`;
   sheet(`<div class="title"><h2>Parked car</h2><div class="sub">${ago(pk.ts)} · ${fmtD(dist(me, [pk.lat, pk.lon]))} away${pk.due ? ` · time is up at ${new Date(pk.due * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})}` : ''}</div></div>
     <div class="tiles"><button class="main" id="pkWalk">${ic('person-simple-walk')}Walk there</button><button id="pkClear">${ic('trash')}Forget</button></div>
-    <h3>Remind me before the time is up</h3><div class="filters">${chip(30, '30 min')}${chip(60, '1 hour')}${chip(120, '2 hours')}${chip(240, '4 hours')}</div>`);
+    <h3>Remind me before the time is up</h3><div class="filters">${[30, 60, 120, 240].map(m => chip(m, fmtT(m * 60))).join('')}</div>`);
   $('pkWalk').onclick = () => { mode = 'walk'; document.querySelectorAll('#modes button').forEach(x => x.classList.toggle('on', x.dataset.mode === 'walk')); directions(null, {name: 'Parked car', lat: pk.lat, lon: pk.lon, cat: 'parking'}); };
   $('sheetBody').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { saveParking([pk.lat, pk.lon], +b.dataset.m); LS.set('parking', Object.assign(LS.get('parking'), {ts: pk.ts})); showParking(); });
   $('pkClear').onclick = () => { Native.remind(0, null); localStorage.removeItem('parking'); Home.render(); sheet(''); lyPOI.clearLayers(); };

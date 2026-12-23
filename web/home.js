@@ -22,7 +22,7 @@ const Home = (() => {
     if (!haveGPS || state !== 'explore' || document.hidden) return; const sv = LS.get('saved', {});
     for (const k of ['home', 'work']) { const p = sv[k], was = live[k]; if (!p || was && Date.now() - was.at < 5 * 60e3 && dist(was.me, me) < 1500) continue;
       const from = me, r = dist(me, [p.lat, p.lon]) < 250 ? {here: 1} : await API(`route?o=${me}&d=${p.lat},${p.lon}&mode=drive&vehicle=${S.vehicle}&driver=${S.driver}&alt=0&book=0`).catch(() => null);
-      if (!r || !r.here && !r.eta_s) continue; live[k] = {t: r.here ? 'Here' : shortT(r.eta_s), at: Date.now(), me: from}; const e = $('go-' + k); if (e) e.textContent = live[k].t; }
+      if (!r || !r.here && !r.eta_s) continue; live[k] = {t: r.here ? 'Here' : fmtT(r.eta_s), at: Date.now(), me: from}; const e = $('go-' + k); if (e) e.textContent = live[k].t; }
   }
   setInterval(minutes, 15000); setTimeout(minutes, 4000);
   function week() {
@@ -30,7 +30,7 @@ const Home = (() => {
     if (!tl.length) return $('homeWeek').innerHTML = '';
     const d0 = new Date(); d0.setHours(0, 0, 0, 0); const day = Array(7).fill(0); tl.forEach(t => { const d = 6 - Math.max(0, Math.ceil((d0 / 1000 - t.ts) / 86400)); if (d >= 0) day[d] += t.end - t.ts; });
     const top = Math.max(900, ...day), name = i => new Date(d0 - (6 - i) * 864e5).toLocaleDateString([], {weekday: 'narrow'});
-    $('homeWeek').innerHTML = `<h3>This week</h3><div class="group week"><div class="nums"><div><b>${fmtT(secs).replace(' min', ' m').replace(' hr', ' h')}</b><span>driving</span></div><div><b>${tl.length}</b><span>trip${tl.length === 1 ? '' : 's'}</span></div><div><b>${km.toFixed(km < 10 ? 1 : 0)}</b><span>km</span></div></div>
+    $('homeWeek').innerHTML = `<h3>This week</h3><div class="group week"><div class="nums"><div><b>${fmtT(secs)}</b><span>driving</span></div><div><b>${tl.length}</b><span>trip${tl.length === 1 ? '' : 's'}</span></div><div><b>${km.toFixed(km < 10 ? 1 : 0)}</b><span>km</span></div></div>
       <div class="bars">${day.map((h, i) => `<div><i class="${h ? '' : 'zero'}" style="height:${Math.max(4, h / top * 50)}px"></i><span>${name(i)}</span></div>`).join('')}</div></div>`;
   }
   // searching takes the whole screen; Cancel, or opening something, brings the map back
