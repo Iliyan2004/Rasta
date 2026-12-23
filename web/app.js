@@ -579,6 +579,7 @@ function phrase(step, d) {
   const base = lang() === 'ur' ? (step.ur || step.text) : (step.en || step.text);
   if (d == null) return base;
   const dd = d < 1000 ? `${Math.round(d / 50) * 50 || 50}` : (d / 1000).toFixed(1);
+  if (/^You have arrived|^Arrive at (your )?destination/.test(step.en || step.text || '')) return lang() === 'ur' ? `${dd} ${d < 1000 ? 'میٹر' : 'کلومیٹر'} بعد منزل ہے` : `In ${dd} ${d < 1000 ? 'metres' : 'kilometres'} you will arrive`;
   return lang() === 'ur' ? `${dd} ${d < 1000 ? 'میٹر' : 'کلومیٹر'} بعد، ${base}` : `In ${d < 1000 ? dd + ' metres' : dd + ' kilometres'}, ${base}`;
 }
 

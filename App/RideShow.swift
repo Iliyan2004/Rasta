@@ -10,7 +10,7 @@ final class RideShow: NSObject {
     private var card: Activity<RideAttributes>?
     private var shown: Ride?                    // on the card
     private var drawn: Ride?                    // in the window
-    private var at = Date.distantPast
+    private var at = Date.distantPast, drawnAt = Date.distantPast
     private var window: AVPictureInPictureController?
     static let size = CGSize(width: 340, height: 158)
     private static let scale = 3.0
@@ -61,8 +61,8 @@ final class RideShow: NSObject {
     }
 
     func update(_ ride: Ride, front: Bool, now: Bool = false) {
-        if window != nil, ride != drawn { draw(ride) }
-        // nobody sees the card while the app is on the screen, so it is refreshed less often there
+        // nobody sees either of them while the app is on the screen, so they are refreshed less often there
+        if window != nil, ride != drawn, now || !front || Date().timeIntervalSince(drawnAt) > 5 { draw(ride) }
         let turn = ride.kind != shown?.kind || ride.road != shown?.road || ride.lost != shown?.lost || ride.arrived != shown?.arrived
         guard let card, ride != shown, now || turn || Date().timeIntervalSince(at) > (front ? 15 : 0.9) else { return }
         shown = ride
@@ -118,6 +118,7 @@ final class RideShow: NSObject {
         if video.status == .failed || video.requiresFlushToResumeDecoding { video.flush() }
         video.enqueue(sample)
         drawn = ride
+        drawnAt = Date()
     }
 }
 
