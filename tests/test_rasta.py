@@ -198,6 +198,16 @@ class Server(unittest.TestCase):
         self.assertEqual(os.path.dirname(os.path.realpath(DriverProfile.load("../../x").path)), os.path.realpath(os.path.join(S.D, "profiles")))
 
 
+class Phone(unittest.TestCase):
+    def test_router_for_iphone_is_up_to_date(self):
+        """The built router inside libraries/ carries every function of the source."""
+        import re
+        names = re.findall(r"wrap_pyfunction!\((\w+)", open(os.path.join(ROOT, "rust/cch/src/lib.rs")).read()); self.assertTrue(names)
+        for kind in ("ios-arm64", "ios-arm64-simulator"):
+            lib = open(os.path.join(ROOT, "libraries/Router.xcframework", kind, "libcch_router.a"), "rb").read()
+            for n in names: self.assertIn(n.encode(), lib, kind)
+
+
 if __name__ == "__main__":
     try: unittest.main(verbosity=1, warnings="ignore")
     finally: shutil.rmtree(TMP)

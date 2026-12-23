@@ -42,7 +42,7 @@ know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the s
 ## Build the router for iPhone again
 `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`, then in `rust/cch`, for each of the two targets:
 `PYO3_NO_PYTHON=1 IPHONEOS_DEPLOYMENT_TARGET=17.0 cargo rustc --release --lib --target aarch64-apple-ios --crate-type staticlib`.
-Copy `libcch_router.a` into the matching folder of `libraries/Router.xcframework`.
+Shrink it with `llvm-strip -S libcch_router.a` (not `-x`: Apple's linker crashes on that) and copy it into the matching folder of `libraries/Router.xcframework`.
 
 ## What is not in the repository
 - Keys. Make `data/map_config.json` with `{"mapbox_token": "pk...."}` (a free [Mapbox](https://account.mapbox.com) token; needed to start the map) and `data/secrets.json` with
