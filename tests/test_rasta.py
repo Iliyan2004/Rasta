@@ -3,7 +3,7 @@
 Works on a throw-away copy of the data folder, set up the way the phone does it. Needs SciPy and the router for this computer
 (rust/cch: maturin build --release), neither of which the app itself carries.
 """
-import datetime as dt, json, math, os, shutil, sqlite3, sys, tempfile, threading, time, unittest, urllib.request
+import datetime as dt, http.client, json, math, os, shutil, sqlite3, sys, tempfile, threading, time, unittest, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "engine"))
 import main
@@ -196,6 +196,23 @@ class Server(unittest.TestCase):
     def test_profile_names_stay_in_their_folder(self):
         from core import DriverProfile
         self.assertEqual(os.path.dirname(os.path.realpath(DriverProfile.load("../../x").path)), os.path.realpath(os.path.join(S.D, "profiles")))
+
+
+class Private(unittest.TestCase):
+    def ask(self, port, path, **head):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=30); c.request(head.pop("method", "GET"), path, headers=head); r = c.getresponse(); r.read(); return r.status, r.getheader("Access-Control-Allow-Origin")
+
+    def test_other_web_pages_get_nothing(self):
+        port = httpd.server_address[1]; self.assertEqual(self.ask(port, "/api/vehicles")[0], 200); self.assertEqual(self.ask(port, "/api/vehicles", Origin=S.HOME)[0], 200)
+        for head in ({"Origin": "https://example.com"}, {"Origin": "null"}, {"Host": "example.com"}, {"Origin": "https://example.com", "method": "POST"}): self.assertEqual(self.ask(port, "/api/vehicles", **head)[0], 404, head)
+
+    def test_the_map_address_has_only_the_map(self):
+        old, S.MAP_PORT = S.MAP_PORT, httpd.server_address[1]
+        try:
+            self.assertEqual(self.ask(S.MAP_PORT, "/api/map/houses/22487/14041", Origin=S.HOME), (200, S.HOME))
+            for path in ("/api/vehicles", "/api/weather", "/", "/data/secrets.json"): self.assertEqual(self.ask(S.MAP_PORT, path)[0], 404, path)
+            self.assertEqual(self.ask(S.MAP_PORT, "/api/map/x", method="POST")[0], 404); self.assertEqual(self.ask(S.MAP_PORT, "/", method="HEAD")[0], 404)
+        finally: S.MAP_PORT = old
 
 
 class Phone(unittest.TestCase):

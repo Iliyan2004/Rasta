@@ -429,7 +429,7 @@ class H(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         if not self.path.startswith(("/api/", "/models/")): self.send_header("Cache-Control", "no-cache")      # after an app update: the new files
-        elif self.server.server_port != PORT: self.send_header("Access-Control-Allow-Origin", "*")      # the map comes from an address of its own
+        elif self.path.startswith(PIECES): self.send_header("Access-Control-Allow-Origin", HOME)      # they come from an address of their own
         super().end_headers()
 
     def send_json(self, obj, code=200):
@@ -437,7 +437,17 @@ class H(SimpleHTTPRequestHandler):
         self.send_response(code); self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
+    def ours(self):
+        """Only the app's own page gets answers, no other web page open on this phone. The address for the map has nothing but the map."""
+        ok = self.headers.get("Host", "").split(":")[0] == "127.0.0.1" and self.headers.get("Origin", HOME) == HOME and (self.server.server_port != MAP_PORT or self.command == "GET" and self.path.startswith(PIECES))
+        if not ok: self.send_error(404)
+        return ok
+
+    def do_HEAD(self):
+        if self.ours(): super().do_HEAD()
+
     def do_GET(self):
+        if not self.ours(): return
         if not self.path.startswith("/api/"): return self.answer()
         clock.hurry()
         with clock.part(re.sub(r"\?|/(?=\d)", " ", self.path[5:60], count=1)):
@@ -450,7 +460,7 @@ class H(SimpleHTTPRequestHandler):
         ENG.held.eng = WORLD.eng
         try:
             p = u.path
-            if p.startswith(("/api/map/", "/api/scenery/")) or p == "/api/traffic": FIRST.wait()
+            if p.startswith(PIECES) or p == "/api/traffic": FIRST.wait()
             if p == "/api/route":
                 o, d = pt(q["o"]), pt(q["d"]); know(o, d); ctx = ctx_from(q)
                 mode = q.get("mode", "drive"); t = time.perf_counter()
@@ -614,6 +624,7 @@ class H(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if not self.ours(): return
         u = urlparse(self.path)
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"); ENG.held.eng = WORLD.eng
         try:
@@ -661,6 +672,7 @@ class H(SimpleHTTPRequestHandler):
 
 PORT = 8765                      # fixed: the interface keeps your saved places under this address
 MAP_PORT = 8766                  # the pieces of the map: a web page asks one address for six things at a time, and a route must not queue behind them
+HOME, PIECES = f"http://127.0.0.1:{PORT}", ("/api/map/", "/api/scenery/")
 _SRV = {}
 
 
