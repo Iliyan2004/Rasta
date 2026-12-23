@@ -152,7 +152,8 @@ def build(eng, struct, st_mod, sigs, chk_nodes, keep, two_way, mly=(), blocked=(
                 sd = 1 if i % 2 == 0 else -1
                 place("lamp", e, L, s, sd * (half + pad), sd * h_pole / 10, 0, T_LAMP); continue
             if not two and cls <= 4:                           # one carriageway of a divided avenue: median side
-                place("lamp", e, L, s, -(half + pad), -h_pole / 10, 0, T_LAMP)
+                if not place("lamp", e, L, s, -(half + pad), -h_pole / 10, 0, T_LAMP):      # no room between the halves: at the kerb
+                    place("lamp", e, L, s, half + pad, h_pole / 10, 0, T_LAMP)
             else:                                              # kerb side, arm over the road
                 place("lamp", e, L, s, half + pad, h_pole / 10, 0, T_LAMP)
 
