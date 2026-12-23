@@ -64,7 +64,7 @@ def read(pbf):
     """Everything the app needs from the extract, in one pass over the file."""
     import osmium
     from array import array
-    F = osmium.filter; W = []; first, refs, lat, lon = array("q", [0]), array("q"), array("i"), array("i")
+    F = osmium.filter; W, half = [], []; first, refs, lat, lon = array("q", [0]), array("q"), array("i"), array("i")
     text = {"": 0}; word = lambda s: text.setdefault(s, len(text))
     pois, fl_id, fl_v, bans, lines, stops = [], [], [], [], [], {}
     fp = osmium.FileProcessor(pbf).with_locations().with_filter(F.KeyFilter("highway", "traffic_calming", "crossing", "barrier", "police", "restriction", "restriction:motorcar", "route", *POI_KEYS))
@@ -87,7 +87,8 @@ def read(pbf):
                 first.append(len(refs))
                 sp, ln, ci = CLASS.get(hw, (15, 1, 7)); ms = num(t.get("maxspeed"), sp)
                 one = -1 if t.get("oneway") == "-1" else int(t.get("oneway") in ("yes", "1", "true") or t.get("junction") in ("roundabout", "circular") or (hw == "motorway" and t.get("oneway") != "no"))
-                lanes = num(t.get("lanes"), ln if one or ci > 2 else ln)
+                lanes = num(t.get("lanes"), ln)
+                if hw == "secondary" and one and t.get("junction") not in ("roundabout", "circular"): half.append((len(W), "lanes" not in t, one))
                 if not one and "lanes" in t: lanes = max(1.0, lanes / 2)
                 bridge, tunnel = t.get("bridge") not in (None, "no"), t.get("tunnel") not in (None, "no", "culvert")
                 kind = 1 if bridge else 2 if tunnel else 0
@@ -107,8 +108,24 @@ def read(pbf):
     cols = ("osm_way", "cls", "speed", "lanes", "surface_bad", "lit", "construction", "name", "access", "access_mc", "foot_only", "foot_ok", "steps", "kind", "layer",
             "roundabout", "tl_f", "tl_b", "oneway", "track", "limit")
     w = {c: np.array([r[i] for r in W]) for i, c in enumerate(cols)}
+    i, untold, way = np.array(half, int).reshape(-1, 3).T; w["lanes"][i[second_lane(np.array(first), np.array(lat) / 1e7, np.array(lon) / 1e7, i, way) & (untold > 0)]] = 2.0
     return {"way": w, "first": np.array(first), "refs": np.array(refs), "lat": np.array(lat, np.int32), "lon": np.array(lon, np.int32), "text": list(text), "pois": pois,
             "flag_id": np.array(fl_id, np.int64), "flag": np.array(fl_v, np.int64), "bans": bans, "lines": lines, "stops": stops}
+
+
+def second_lane(first, lat, lon, ways, one):
+    """Which halves of divided city roads have two lanes where the map doesn't say. True for all, except where the other half is drawn
+    so close that two lanes each would not fit side by side."""
+    P, U, own = [], [], []
+    for j, (k, o) in enumerate(zip(ways, one)):
+        i = slice(first[k], first[k + 1]); g = np.c_[lat[i], lon[i] * np.cos(np.radians(lat[first[k]]))][::o] * 111195.0; d = np.diff(g, axis=0); l = np.maximum(np.hypot(*d.T), .01)
+        n = np.maximum(1, (l / 10).astype(int)); q = np.repeat(np.arange(len(l)), n); f = (np.concatenate([np.arange(c) for c in n]) + .5) / n[q]
+        P.append(g[q] + d[q] * f[:, None]); U.append((d / l[:, None])[q]); own.append(np.full(len(q), j))
+    P, U, own = np.concatenate(P), np.concatenate(U), np.concatenate(own); gap = np.full(len(P), 99.0)
+    for i, near in enumerate(cKDTree(P).query_ball_point(P, 22)):
+        near = np.array(near); near = near[U[near] @ U[i] < -.9]                                  # the ones that go the other way
+        if len(near): d = P[near] - P[i]; gap[i] = np.abs(d[:, 0] * U[i, 1] - d[:, 1] * U[i, 0]).min()
+    return np.array([np.median(gap[own == j]) for j in range(len(ways))]) >= 7.6
 
 
 def big_places(pbf):

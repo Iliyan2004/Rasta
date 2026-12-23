@@ -212,7 +212,7 @@ def trims(R, keep):
     E, geom = R.E, R.geom; deg = np.bincount(np.r_[E["u"], E["v"]]) // 2; at = {}
     for e in np.nonzero(keep & (E["cls"] <= 7))[0].tolist():
         for n in (int(E["u"][e]), int(E["v"][e])): at.setdefault(n, []).append(e)
-    def wid(e): return max(1, int(round(float(E["lanes"][e])))) * (2 if two_way(E, e) else 1) * 3.3
+    def wid(e): return max(1, int(round(float(E["lanes"][e])))) * (2 if scenery.two_way(E, e) else 1) * 3.3
     def head(e, n):   # unit direction leaving node n along edge e (metres east, north)
         g = geom[e] if int(E["u"][e]) == n else geom[e][::-1]
         k = min(len(g) - 1, 3); dx, dy = (g[k][1] - g[0][1]) * 111320 * math.cos(math.radians(g[0][0])), (g[k][0] - g[0][0]) * 111320; l = math.hypot(dx, dy) or 1
