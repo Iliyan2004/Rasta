@@ -10,7 +10,17 @@ final class Bridge: NSObject, ObservableObject {
     @Published var dark: Bool?
     weak var page: WKWebView?
     /// Is Rasta on the screen? If not, the page sleeps and Guide speaks the turns.
-    var front = true { didSet { unanswered = 0; if front, let fix = lastFix { send(fix) } } }
+    var front = true {
+        didSet {
+            unanswered = 0
+            if let guide { show.update(guide.ride, front: front, now: true) }
+            guard front else { return }
+            show.fold()
+            if let guide, guide.demo { page?.evaluateJavaScript("Nav.simTo && Nav.simTo(\(guide.metres))") }
+            if let fix = lastFix { send(fix) }
+        }
+    }
+    let show = RideShow()
 
     /// Goes up when the page has hung and MapScreen should make a new one.
     @Published private(set) var attempt = 0
@@ -28,6 +38,7 @@ final class Bridge: NSObject, ObservableObject {
         location.pausesLocationUpdatesAutomatically = false
         UNUserNotificationCenter.current().delegate = self
         Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.check() } }
+        Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pretend() } }
     }
 
     /// The map can lock up inside WebKit, where the page can't help itself: after 16 s without an answer it is replaced.
@@ -55,7 +66,17 @@ final class Bridge: NSObject, ObservableObject {
         let allowed = [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus)
         location.allowsBackgroundLocationUpdates = guide != nil && allowed
         location.showsBackgroundLocationIndicator = guide != nil
+        let floating = guide != nil && route?["window"] as? Bool != false
+        voice.floating = floating
+        if let guide { show.start(guide.ride, floating: floating) } else { show.stop() }
         locate()
+    }
+
+    /// A demo drive goes on behind other apps.
+    private func pretend() {
+        guard !front, let guide, guide.demo else { return }
+        if let say = guide.pretend(seconds: 1) { voice.say(say.text, in: say.lang) }
+        show.update(guide.ride, front: false)
     }
 
     private func send(_ fix: CLLocation) {
@@ -96,6 +117,7 @@ extension Bridge: WKScriptMessageHandler {
         switch what {
         case "locate": locate()
         case "drive": drive(m["route"] as? [String: Any])
+        case "at": if front, let guide, guide.demo, let s = m["s"] as? Double { guide.reach(s); show.update(guide.ride, front: true) }
         case "speak": if front, let text = m["text"] as? String { voice.say(text, in: m["lang"] as? String ?? "en-GB") }
         case "share": share(m)
         case "remind": remind(m)
@@ -114,7 +136,8 @@ extension Bridge: CLLocationManagerDelegate {
         MainActor.assumeIsolated {
             guard let fix = fixes.last, fix.horizontalAccuracy >= 0 else { return }
             lastFix = fix
-            let say = guide?.move(to: fix)
+            var say: Guide.Say?
+            if let guide, !guide.demo { say = guide.move(to: fix); show.update(guide.ride, front: front) }
             if front { send(fix) } else if let say { voice.say(say.text, in: say.lang) }
         }
     }
@@ -134,7 +157,20 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
     override init() {
         super.init()
         speaker.delegate = self
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers])
+        loud()
+    }
+
+    private func loud() { try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .interruptSpokenAudioAndMixWithOthers]) }
+
+    /// iOS opens the small window only for an app that is playing something: between two instructions that is silence, which leaves music as it is.
+    var floating = false { didSet { if floating != oldValue, !speaker.isSpeaking { rest() } } }
+
+    private func rest() {
+        let sound = AVAudioSession.sharedInstance()
+        try? sound.setActive(false, options: .notifyOthersOnDeactivation)
+        guard floating else { return loud() }
+        try? sound.setCategory(.playback, mode: .default, options: .mixWithOthers)
+        try? sound.setActive(true)
     }
 
     static func has(_ language: String) -> Bool { AVSpeechSynthesisVoice.speechVoices().contains { $0.language.hasPrefix(language + "-") } }
@@ -146,6 +182,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func say(_ text: String, in lang: String) {
+        loud()
         try? AVAudioSession.sharedInstance().setActive(true)
         speaker.stopSpeaking(at: .immediate)
         let words = AVSpeechUtterance(string: text)
@@ -155,7 +192,7 @@ final class Voice: NSObject, AVSpeechSynthesizerDelegate {
 
     nonisolated func speechSynthesizer(_ speaker: AVSpeechSynthesizer, didFinish words: AVSpeechUtterance) {
         DispatchQueue.main.async {
-            if !speaker.isSpeaking { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+            MainActor.assumeIsolated { if !self.speaker.isSpeaking { self.rest() } }
         }
     }
 }

@@ -8,7 +8,7 @@ struct MapScreen: UIViewRepresentable {
 
     func makeCoordinator() -> Pages { Pages() }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> UIView {
         let setup = WKWebViewConfiguration()
         setup.userContentController.add(bridge, name: "rasta")
         setup.userContentController.addUserScript(WKUserScript(source: bridge.introduction, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -21,12 +21,17 @@ struct MapScreen: UIViewRepresentable {
         view.backgroundColor = UIColor(named: "Launch")
         view.isInspectable = true
         bridge.page = view
+        let whole = UIView(), small = bridge.show.screen       // the small window starts behind the page, where its turn card is
+        small.frame = CGRect(origin: CGPoint(x: 8, y: 50), size: RideShow.size)
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        whole.addSubview(small)
+        whole.addSubview(view)
         let tour = ProcessInfo.processInfo.environment["RASTA_TOUR"].flatMap(Int.init)       // a test run started by the Mac (web/tour.js)
         view.load(URLRequest(url: tour.map { Self.home.appending(queryItems: [URLQueryItem(name: "tour", value: String($0))]) } ?? Self.home))
-        return view
+        return whole
     }
 
-    func updateUIView(_ view: WKWebView, context: Context) {}
+    func updateUIView(_ view: UIView, context: Context) {}
 }
 
 /// Links that lead out of the app, the page's questions, and recovery when iOS reclaims the page's memory.

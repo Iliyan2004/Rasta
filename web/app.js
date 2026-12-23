@@ -696,7 +696,7 @@ const Nav = {
     show('navigate'); sheet('');
     if (!(r.steps[1] && r.steps[1].d < 150)) speak(phrase(r.steps[0]));      // a turn right away: that is what to say
     this.ui();
-    if (S.sim) { this.simulate(); toast('Demo drive', 4000); }
+    if (S.sim) { this.simulate(); Native.drive(this.script()); toast('Demo drive', 4000); }
     else { if (!haveGPS) toast('Waiting for GPS. Guidance starts when your position is found', 6000); else this.onPos(me, Date.now() / 1000); Native.drive(this.script());
       LS.set('driving', {to: {name: to.name, lat: to.lat, lon: to.lon, cat: to.cat}, mode, ts: Date.now()}); }
   },
@@ -874,12 +874,16 @@ const Nav = {
   },
   // the drive as the phone needs it to guide you by itself while another app is in front (App/Guide.swift)
   script() {
-    const L_ = lang(), v = t => Native.voice(t, L_);
-    if (S.voice === 'off') return {coords: this.route.coords, says: []};
-    const st = this.route.steps, says = st.slice(1).flatMap((n, k) => {      // each turn 100 m ahead (not before the previous one is made), and 400 m ahead on a longer stretch
+    const L_ = lang(), v = t => Native.voice(t, L_), st = this.route.steps, end = s => s.kind === 'arrive' || /^Arrive/.test(s.text || '');
+    // for the lock screen and the small window (App/RideShow.swift): the turns, and when each step is reached
+    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, window: S.window !== false,
+      turns: st.slice(1).map(s => ({at: s.d ?? this.total, kind: end(s) ? 'arrive' : ICON[s.kind] && s.kind !== 'start' ? s.kind : 'straight', road: stepLabel(s)})),
+      times: st.filter(s => s.d != null && s.t != null).map(s => [s.d, s.t]).concat([[this.total, this.route.eta_s]])};
+    if (S.voice === 'off') return base;
+    const says = st.slice(1).flatMap((n, k) => {      // each turn 100 m ahead (not before the previous one is made), and 400 m ahead on a longer stretch
       const gap = n.d - st[k].d, near = Object.assign({at: Math.max(n.d - 100, st[k].d + 10), end: n.d, key: k + ':100'}, v(phrase(n)));
       return gap > 450 ? [Object.assign({at: n.d - 400, end: n.d - 250, key: k + ':400'}, v(phrase(n, 400))), near] : [near]; });
-    return {coords: this.route.coords, says, lost: v(L_ === 'ur' ? 'آپ راستے پر نہیں ہیں' : 'You left the route. Open Rasta for a new one')};
+    return Object.assign(base, {says, lost: v(L_ === 'ur' ? 'آپ راستے پر نہیں ہیں' : 'You left the route. Open Rasta for a new one')});
   },
   flush(done) {
     if (!S.share || this.probe.length < 4) { if (done) this.probe = []; return; }
@@ -889,9 +893,9 @@ const Nav = {
   simulate() {   // demo: drive along the route at the predicted speed (x3)
     clearInterval(this.simT);
     this.simulating = true; const TICK = .25;
-    let s = this.s;
+    let s = this.s, n = 0; this.simTo = at => { if (this.active && this.simulating) s = Math.max(s, at); };      // it went on behind another app
     this.simT = setInterval(() => {
-      if (!this.active) return clearInterval(this.simT);
+      if (!this.active) return clearInterval(this.simT); if (n++ % 4 === 0) Native.tell('at', {s});
       // speed from the curvature profile: eases down into every bend and back up out of it, like a real driver
       const vv = this.simSpeed(s);
       s += vv * TICK; const c = this.route.coords; let i = 0; while (i < this.cum.length - 2 && this.cum[i + 1] < s) i++;

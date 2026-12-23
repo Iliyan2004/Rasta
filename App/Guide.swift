@@ -6,7 +6,7 @@ final class Guide {
     struct Say: Equatable { let text, lang: String }
     private struct Prompt { let from, to: Double; let key: String; let say: Say }
 
-    private let points: [(x: Double, y: Double)]        // metres
+    private let points: [(lat: Double, lon: Double)]
     private let along: [Double]                         // metres from the start, per point
     private let prompts: [Prompt]
     private let lost: Say?
@@ -14,17 +14,33 @@ final class Guide {
     private var segment = 0
     private var astray = 0
 
-    /// `route`: {coords: [[lat, lon]], says: [{at, end, key, text, lang}], lost: {text, lang}} from Nav.script() in web/app.js
+    private struct Turn { let at: Double, kind, road: String }
+    private let turns: [Turn]
+    private let times: [(at: Double, s: Double)]        // when each step is reached, in seconds from the start
+    private let to: String
+    /// A demo drive has no positions: the page says how far it is, and behind other apps it goes on at the expected speed.
+    let demo: Bool
+    private(set) var metres = 0.0                       // from the start
+
+    /// `route`: {coords: [[lat, lon]], says: [{at, end, key, text, lang}], lost: {text, lang},
+    /// turns: [{at, kind, road}], times: [[metres, seconds]], to, demo} from Nav.script() in web/app.js
     init?(_ route: [String: Any]) {
         guard let coords = route["coords"] as? [[Double]], coords.count > 1 else { return nil }
-        points = coords.map { Guide.flat($0[0], $0[1]) }
+        points = coords.map { (lat: $0[0], lon: $0[1]) }
         var total = 0.0, list = [0.0]
-        for (a, b) in zip(points, points.dropFirst()) { total += hypot(b.x - a.x, b.y - a.y); list.append(total) }
+        for (a, b) in zip(points, points.dropFirst()) { total += Guide.gap(a, b).length; list.append(total) }
         along = list
         prompts = (route["says"] as? [[String: Any]] ?? []).compactMap { p in
             guard let from = p["at"] as? Double, let to = p["end"] as? Double, let key = p["key"] as? String, let say = Guide.say(p) else { return nil }
             return Prompt(from: from, to: to, key: key, say: say)
         }
+        turns = (route["turns"] as? [[String: Any]] ?? []).compactMap { t in
+            guard let at = t["at"] as? Double, let kind = t["kind"] as? String, let road = t["road"] as? String else { return nil }
+            return Turn(at: at, kind: kind, road: road)
+        }
+        times = (route["times"] as? [[Double]] ?? []).filter { $0.count == 2 }.map { (at: $0[0], s: $0[1]) }
+        to = route["to"] as? String ?? ""
+        demo = route["demo"] as? Bool ?? false
         lost = (route["lost"] as? [String: Any]).flatMap(Guide.say)
     }
 
@@ -33,7 +49,11 @@ final class Guide {
         return Say(text: text, lang: lang)
     }
 
-    private static func flat(_ lat: Double, _ lon: Double) -> (x: Double, y: Double) { (lon * 92_620, lat * 111_320) }
+    /// From a to b in metres, east and north: over such distances the ground is flat.
+    private static func gap(_ a: (lat: Double, lon: Double), _ b: (lat: Double, lon: Double)) -> (x: Double, y: Double, length: Double) {
+        let x = (b.lon - a.lon) * 111_195 * cos(a.lat * .pi / 180), y = (b.lat - a.lat) * 111_195
+        return (x, y, hypot(x, y))
+    }
 
     /// The next position; returns what should be said now, if anything.
     func move(to fix: CLLocation) -> Say? {
@@ -42,19 +62,60 @@ final class Guide {
     }
 
     func move(lat: Double, lon: Double) -> Say? {
-        let p = Guide.flat(lat, lon)
         var best = Double.infinity, at = 0.0, hit = segment
         for i in max(0, segment - 3)..<min(points.count - 1, segment + 150) {
-            let a = points[i], dx = points[i + 1].x - a.x, dy = points[i + 1].y - a.y, l2 = dx * dx + dy * dy
-            let f = l2 > 0 ? min(1, max(0, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
-            let d = hypot(p.x - a.x - f * dx, p.y - a.y - f * dy)
+            let way = Guide.gap(points[i], points[i + 1]), p = Guide.gap(points[i], (lat: lat, lon: lon)), l2 = way.length * way.length
+            let f = l2 > 0 ? min(1, max(0, (p.x * way.x + p.y * way.y) / l2)) : 0
+            let d = hypot(p.x - f * way.x, p.y - f * way.y)
             if d < best { best = d; at = along[i] + f * (along[i + 1] - along[i]); hit = i }
         }
         astray = best > 45 ? astray + 1 : 0
         if best > 45 { return astray == 5 ? lost : nil }
         segment = hit
+        return reach(at)
+    }
+
+    /// A demo drive behind another app: three times as fast as a real one, like on the screen.
+    func pretend(seconds: Double) -> Say? {
+        let now = time(at: metres) + 3 * seconds
+        guard let i = times.indices.dropFirst().first(where: { times[$0].s >= now }) else { return reach(along.last ?? 0) }
+        let a = times[i - 1], b = times[i]
+        return reach(a.at + (b.at - a.at) * min(1, max(0, (now - a.s) / max(0.1, b.s - a.s))))
+    }
+
+    /// This many metres from the start; returns what should be said now, if anything.
+    @discardableResult
+    func reach(_ at: Double) -> Say? {
+        metres = at
         guard let due = prompts.last(where: { $0.from <= at && at < $0.to && !done.contains($0.key) }) else { return nil }
         for p in prompts where p.from <= at { done.insert(p.key) }
         return due.say
+    }
+
+    private func time(at m: Double) -> Double {
+        guard let i = times.indices.dropFirst().first(where: { m <= times[$0].at }) else { return times.last?.s ?? 0 }
+        let a = times[i - 1], b = times[i]
+        return a.s + (b.s - a.s) * min(1, max(0, (m - a.at) / max(1, b.at - a.at)))
+    }
+
+    /// What the lock screen and the small window show.
+    var ride: Ride {
+        let end = along.last ?? 0, i = turns.firstIndex { $0.at > metres }
+        let turn = i.map { turns[$0] } ?? Turn(at: end, kind: "arrive", road: "Destination")
+        let ahead = max(0, turn.at - metres), left = max(0, (times.last?.s ?? 0) - time(at: metres))
+        var ride = Ride()
+        ride.kind = turn.kind
+        let step = ahead < 1000 ? 10.0 : ahead < 10_000 ? 100 : 1000
+        ride.metres = max(10, Int((ahead / step).rounded() * step))
+        ride.road = turn.road
+        if let i, i + 1 < turns.count, turns[i + 1].at - turn.at < 600 { ride.next = turns[i + 1].kind }
+        ride.minutes = max(1, Int((left / 60).rounded()))
+        ride.arrival = Date(timeIntervalSinceReferenceDate: ((Date().timeIntervalSinceReferenceDate + left) / 60).rounded() * 60)
+        ride.km = max(0, ((end - metres) / 100).rounded() / 10)
+        ride.done = end > 0 ? min(1, (metres / end * 100).rounded() / 100) : 0
+        ride.lost = astray >= 5
+        ride.arrived = end - metres < 25
+        ride.to = to
+        return ride
     }
 }

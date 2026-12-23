@@ -16,7 +16,8 @@ function openSettings() {
     <h3>Driving</h3><div class="group">${setRow('gas-pump', '#f5820b', 'Vehicle', choice('vehSel', VEH, S.vehicle), '', 'label')}
       ${setRow('car-profile', S.myCar ? '#' + S.myCar.hex : '#0a7aff', 'My car on the map', `<span class="r">${S.myCar ? esc(S.myCar.make + ' ' + S.myCar.model) : 'Choose'}</span>${go}`, 'id="myCarBtn"')}
       ${S.myCar ? '' : `<div class="row set">${sq('palette', '#af52de')}<span class="t">Colour</span><div class="swatches" id="vehCol">${Object.keys(col).map(c => `<button data-c="${c}" class="sw sw-${c}${c === (S.vehColour || 'white') ? ' on' : ''}" aria-label="${c}"></button>`).join('')}</div></div>`}
-      ${setRow('speaker-high', '#ff3b30', 'Voice', choice('voiceSel', {ur: 'اردو', en: 'English', off: 'Off'}, S.voice), '', 'label')}</div>
+      ${setRow('speaker-high', '#ff3b30', 'Voice', choice('voiceSel', {ur: 'اردو', en: 'English', off: 'Off'}, S.voice), '', 'label')}
+      ${setRow('stack', '#5b6ad0', 'Small window over other apps', toggle('floatSel', S.window !== false), '', 'label')}</div>
     <h3>Look</h3><div class="seg" id="appearance">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" class="${k === look ? 'on' : ''}">${n}</button>`).join('')}</div>
     <h3>Learning</h3><div class="group">${setRow('heart', '#30a46c', 'Learn from my drives', toggle('shareData', S.share), '', 'label')}${setRow('play', '#8e8e93', 'Demo drive', toggle('simGps', S.sim), '', 'label')}
       <button class="row set plain" id="delData" style="color:var(--red)">Hold to forget everything</button></div>
@@ -25,6 +26,7 @@ function openSettings() {
   on('proName', e => { S.name = e.value.trim(); saveS(); initial(); el.querySelector('.avatar').textContent = $('avatar').textContent; });
   on('dSaved', showLists); on('dTimeline', showTimeline); on('dPark', () => { if (LS.get('parking', null)) return showParking(); saveParking(me); closePanels(); showParking(); });
   on('vehSel', e => { S.vehicle = e.value; saveS(); }); on('voiceSel', e => { S.voice = e.value; saveS(); if (e.value !== 'off') speak(e.value === 'ur' ? 'دائیں مڑیں' : 'Turn right'); });
+  on('floatSel', e => { S.window = e.checked; saveS(); });
   on('shareData', e => { S.share = e.checked; saveS(); }); on('simGps', e => { S.sim = e.checked; saveS(); });
   on('myCarBtn', () => MyCar.open());
   hold($('delData'), 'erase your places, trips and everything learned', async () => { await API(`forget?driver=${encodeURIComponent(S.driver)}`); localStorage.clear(); location.reload(); }, 2000);
