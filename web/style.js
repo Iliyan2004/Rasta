@@ -50,10 +50,10 @@ const Style = (() => {
     const flat = {'line-cap': 'round', 'line-join': 'round'};
     for (const [part, structure] of [['road', ['none', 'ford', 'tunnel']], ['bridge', ['bridge']]]) {
       for (const [id, cls, m, far, z, , edge] of CLASSES) if (edge)
-        add(`${part}-${id}-case`, 'line', 'road', {maxzoom: part === 'road' ? 16.5 : 24, minzoom: Math.max(z, part === 'bridge' ? 12 : 9), filter: ['all', ['match', ['get', 'class'], cls, true, false], ['match', ['coalesce', ['get', 'structure'], 'none'], structure, true, false]], layout: Object.assign({}, flat, part === 'bridge' && {'line-cap': 'butt'}),
+        add(`${part}-${id}-case`, 'line', 'road', {maxzoom: part === 'road' ? 16.5 : 24, minzoom: Math.max(z, 9), filter: ['all', ['match', ['get', 'class'], cls, true, false], ['match', ['coalesce', ['get', 'structure'], 'none'], structure, true, false]], layout: Object.assign({}, flat, part === 'bridge' && {'line-cap': 'butt'}),
           paint: {'line-color': tar(C[edge], C.surfEdge), 'line-width': wide(m + 1.6, far + 1.3), 'line-opacity': 1}});
       for (const [id, cls, m, far, z, col] of CLASSES)
-        add(`${part}-${id}`, 'line', 'road', {minzoom: part === 'bridge' ? Math.max(z, 12) : z, filter: ['all', ['match', ['get', 'class'], cls, true, false], ['match', ['coalesce', ['get', 'structure'], 'none'], structure, true, false]], layout: flat,
+        add(`${part}-${id}`, 'line', 'road', {minzoom: z, filter: ['all', ['match', ['get', 'class'], cls, true, false], ['match', ['coalesce', ['get', 'structure'], 'none'], structure, true, false]], layout: flat,
           paint: {'line-color': id === 'path' ? C[col] : tar(C[col], C.surf), 'line-width': wide(m, far), 'line-opacity': 1}});
     }
     // live traffic: only where it is slow. A free road needs no paint
