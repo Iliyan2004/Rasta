@@ -1,0 +1,18 @@
+[package]
+name = "cch_router"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "cch_router"
+crate-type = ["cdylib", "staticlib"]     # Python module for tests on a computer; static library linked into the app
+
+[dependencies]
+pyo3 = { version = "0.22", features = ["extension-module", "abi3-py39"] }
+numpy = "0.22"
+rayon = "1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1

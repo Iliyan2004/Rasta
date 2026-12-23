@@ -1,0 +1,53 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		592E73B915396F7DC32D324B = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RastaApp.swift"; sourceTree = "<group>"; };
+		D1ABA97FE2D352DE9977DDE0 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MapScreen.swift"; sourceTree = "<group>"; };
+		6A2C9A41A4CC03F0815916DF = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Bridge.swift"; sourceTree = "<group>"; };
+		B04C5EE0268355A0F1AED3E9 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Guide.swift"; sourceTree = "<group>"; };
+		2410F479A0D69CAE474E4A7A = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "Engine.m"; sourceTree = "<group>"; };
+		7D86709916FB3FAF29315FBF = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Engine.h"; sourceTree = "<group>"; };
+		3B16639444AEC1C3B1BF0D6C = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Rasta-Bridging-Header.h"; sourceTree = "<group>"; };
+		78CBAB868CBF85EDD71196C6 = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Info.plist"; sourceTree = "<group>"; };
+		427BD6DAF73AAD3ACEF4F306 = {isa = PBXBuildFile; fileRef = 592E73B915396F7DC32D324B; };
+		1148BEA4425D68C49B734693 = {isa = PBXBuildFile; fileRef = D1ABA97FE2D352DE9977DDE0; };
+		10474ABDC6DBC9209944FDDC = {isa = PBXBuildFile; fileRef = 6A2C9A41A4CC03F0815916DF; };
+		4AF2E5D189D0324224DFA63B = {isa = PBXBuildFile; fileRef = B04C5EE0268355A0F1AED3E9; };
+		DC75FF752AAEFC91C3F6EC6C = {isa = PBXBuildFile; fileRef = 2410F479A0D69CAE474E4A7A; };
+		78862143E6588A10E8F62B43 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		0E6469C82B38633DA090D51B = {isa = PBXBuildFile; fileRef = 78862143E6588A10E8F62B43; };
+		1DD00ED678AA211EBB611363 = {isa = PBXFileReference; lastKnownFileType = folder; path = engine; sourceTree = "<group>"; };
+		2CDC3332E8612D3341DD9C54 = {isa = PBXBuildFile; fileRef = 1DD00ED678AA211EBB611363; };
+		564D2865C71F3980B7D8DCA6 = {isa = PBXFileReference; lastKnownFileType = folder; path = web; sourceTree = "<group>"; };
+		1388BDEC551160980411AEB2 = {isa = PBXBuildFile; fileRef = 564D2865C71F3980B7D8DCA6; };
+		AC7F73634DCFEB703A9363A0 = {isa = PBXFileReference; lastKnownFileType = folder; path = data; sourceTree = "<group>"; };
+		4389FDA792750E6569E7CF12 = {isa = PBXBuildFile; fileRef = AC7F73634DCFEB703A9363A0; };
+		03EC0F902F510B9B56B0E138 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Python.xcframework; path = libraries/Python.xcframework; sourceTree = "<group>"; };
+		ED9B43FD395D51BFB1212E79 = {isa = PBXBuildFile; fileRef = 03EC0F902F510B9B56B0E138; };
+		F87455B4DD3BC4E1A3562DE8 = {isa = PBXFileReference; lastKnownFileType = wrapper.xcframework; name = Router.xcframework; path = libraries/Router.xcframework; sourceTree = "<group>"; };
+		DC3942856B5890AF7B5DEFB9 = {isa = PBXBuildFile; fileRef = F87455B4DD3BC4E1A3562DE8; };
+		396FD0C3B77FBE85C1BD262E = {isa = PBXBuildFile; fileRef = 03EC0F902F510B9B56B0E138; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		F5BF48AA40CAD7891EB709FC = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Rasta.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		30BAE363BF904CFF4BA52B3A = {isa = PBXGroup; children = (592E73B915396F7DC32D324B, D1ABA97FE2D352DE9977DDE0, 6A2C9A41A4CC03F0815916DF, B04C5EE0268355A0F1AED3E9, 2410F479A0D69CAE474E4A7A, 7D86709916FB3FAF29315FBF, 3B16639444AEC1C3B1BF0D6C, 78CBAB868CBF85EDD71196C6, 78862143E6588A10E8F62B43, ); path = App; sourceTree = "<group>"; };
+		F87B31BE2C4B238BF80EA2C2 = {isa = PBXGroup; children = (F5BF48AA40CAD7891EB709FC, ); name = Products; sourceTree = "<group>"; };
+		9072491DD4EF5E9D270655B0 = {isa = PBXGroup; children = (03EC0F902F510B9B56B0E138, F87455B4DD3BC4E1A3562DE8, ); name = Libraries; sourceTree = "<group>"; };
+		6CB36D34074C10A6153CF9BC = {isa = PBXGroup; children = (30BAE363BF904CFF4BA52B3A, 1DD00ED678AA211EBB611363, 564D2865C71F3980B7D8DCA6, AC7F73634DCFEB703A9363A0, 9072491DD4EF5E9D270655B0, F87B31BE2C4B238BF80EA2C2, ); sourceTree = "<group>"; };
+		865CC468AAC49C38159290A1 = {isa = PBXSourcesBuildPhase; files = (427BD6DAF73AAD3ACEF4F306, 1148BEA4425D68C49B734693, 10474ABDC6DBC9209944FDDC, 4AF2E5D189D0324224DFA63B, DC75FF752AAEFC91C3F6EC6C, ); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+		75995DD1B126BB8211C4B01F = {isa = PBXFrameworksBuildPhase; files = (ED9B43FD395D51BFB1212E79, DC3942856B5890AF7B5DEFB9, ); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+		006465FFE39B27EA55E355A2 = {isa = PBXResourcesBuildPhase; files = (0E6469C82B38633DA090D51B, 2CDC3332E8612D3341DD9C54, 1388BDEC551160980411AEB2, 4389FDA792750E6569E7CF12, ); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+		05742D5A8CC915231AAEF63F = {isa = PBXShellScriptBuildPhase; alwaysOutOfDate = 1; files = (); inputPaths = (); outputPaths = (); name = "Put Python into the app"; shellPath = /bin/sh; shellScript = ". \"$PROJECT_DIR/libraries/embed.sh\"\n"; buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+		424B8B46B45858A19274C1BA = {isa = PBXCopyFilesBuildPhase; dstPath = ""; dstSubfolderSpec = 10; name = "Embed Frameworks"; files = (396FD0C3B77FBE85C1BD262E, ); buildActionMask = 2147483647; runOnlyForDeploymentPostprocessing = 0; };
+		65C01334C5793D0592525AC1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; ARCHS = arm64; ENABLE_USER_SCRIPT_SANDBOXING = NO; CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO; GCC_C_LANGUAGE_STANDARD = gnu17; ONLY_ACTIVE_ARCH = YES; ENABLE_TESTABILITY = YES; GCC_OPTIMIZATION_LEVEL = 0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; DEBUG_INFORMATION_FORMAT = dwarf; }; };
+		2B48FA8821AFECC89FF5A626 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; ARCHS = arm64; ENABLE_USER_SCRIPT_SANDBOXING = NO; CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = NO; GCC_C_LANGUAGE_STANDARD = gnu17; SWIFT_COMPILATION_MODE = wholemodule; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym"; VALIDATE_PRODUCT = YES; }; };
+		8EC4546FF6B214B6C258096E = {isa = XCBuildConfiguration; name = Debug; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; DEVELOPMENT_TEAM = ""; HEADER_SEARCH_PATHS = "\"$(BUILT_PRODUCTS_DIR)/Python.framework/Headers\""; FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(PROJECT_DIR)/libraries", ); INFOPLIST_FILE = App/Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", ); PRODUCT_BUNDLE_IDENTIFIER = app.rasta.islamabad; PRODUCT_NAME = Rasta; SWIFT_OBJC_BRIDGING_HEADER = "App/Rasta-Bridging-Header.h"; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; }; };
+		03242C48A4004BF991A179A4 = {isa = XCBuildConfiguration; name = Release; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGN_STYLE = Automatic; CURRENT_PROJECT_VERSION = 1; MARKETING_VERSION = 1.0; DEVELOPMENT_TEAM = ""; HEADER_SEARCH_PATHS = "\"$(BUILT_PRODUCTS_DIR)/Python.framework/Headers\""; FRAMEWORK_SEARCH_PATHS = ("$(inherited)", "$(PROJECT_DIR)/libraries", ); INFOPLIST_FILE = App/Info.plist; LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", ); PRODUCT_BUNDLE_IDENTIFIER = app.rasta.islamabad; PRODUCT_NAME = Rasta; SWIFT_OBJC_BRIDGING_HEADER = "App/Rasta-Bridging-Header.h"; TARGETED_DEVICE_FAMILY = 1; SUPPORTS_MACCATALYST = NO; SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO; }; };
+		1F3E1B99293EEACCBE30AFBE = {isa = XCConfigurationList; buildConfigurations = (65C01334C5793D0592525AC1, 2B48FA8821AFECC89FF5A626, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A9DB3F094FFB8E317AAD704F = {isa = XCConfigurationList; buildConfigurations = (8EC4546FF6B214B6C258096E, 03242C48A4004BF991A179A4, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		42AEFBAE01D2DFD981F7DA7D = {isa = PBXNativeTarget; buildConfigurationList = A9DB3F094FFB8E317AAD704F; buildPhases = (865CC468AAC49C38159290A1, 75995DD1B126BB8211C4B01F, 006465FFE39B27EA55E355A2, 05742D5A8CC915231AAEF63F, 424B8B46B45858A19274C1BA, ); buildRules = (); dependencies = (); name = Rasta; productName = Rasta; productReference = F5BF48AA40CAD7891EB709FC; productType = "com.apple.product-type.application"; };
+		46F86FAA6BBF9AC94A7E4595 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 1600; }; buildConfigurationList = 1F3E1B99293EEACCBE30AFBE; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, Base, ); mainGroup = 6CB36D34074C10A6153CF9BC; productRefGroup = F87B31BE2C4B238BF80EA2C2; projectDirPath = ""; projectRoot = ""; targets = (42AEFBAE01D2DFD981F7DA7D, ); };
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595;
+}

@@ -1,0 +1,659 @@
+{
+ "Red (Metro)": {
+  "headway_min": 4,
+  "brt_kmh": 28,
+  "fare": 30,
+  "stations": [
+   {
+    "name": "Saddar",
+    "lat": 33.5937897,
+    "lon": 73.0561569,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 849
+   },
+   {
+    "name": "Marrir Chowk",
+    "lat": 33.5997,
+    "lon": 73.0628,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Liaquat Bagh",
+    "lat": 33.606,
+    "lon": 73.0658,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Committee Chowk",
+    "lat": 33.6139,
+    "lon": 73.0651,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Waris Khan",
+    "lat": 33.6208,
+    "lon": 73.0661,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Chandni Chowk",
+    "lat": 33.63,
+    "lon": 73.072,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Rehmanabad",
+    "lat": 33.6364,
+    "lon": 73.075,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "6th Road",
+    "lat": 33.6436,
+    "lon": 73.0778,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Shamsabad",
+    "lat": 33.6506,
+    "lon": 73.0804,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Faizabad",
+    "lat": 33.6612724,
+    "lon": 73.0832608,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 304
+   },
+   {
+    "name": "IJP Road",
+    "lat": 33.6565,
+    "lon": 73.072,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Potohar",
+    "lat": 33.6608,
+    "lon": 73.0656,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Khayaban-e-Johar",
+    "lat": 33.669,
+    "lon": 73.0594,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Faiz Ahmad Faiz",
+    "lat": 33.6755,
+    "lon": 73.0545,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Kashmir Highway",
+    "lat": 33.6846081,
+    "lon": 73.0474815,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 277
+   },
+   {
+    "name": "Chaman",
+    "lat": 33.6916216,
+    "lon": 73.0435872,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 436
+   },
+   {
+    "name": "Ibn-e-Sina",
+    "lat": 33.6960418,
+    "lon": 73.0383718,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 949
+   },
+   {
+    "name": "Katchery",
+    "lat": 33.7024767,
+    "lon": 73.0417953,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 620
+   },
+   {
+    "name": "PIMS",
+    "lat": 33.7059138,
+    "lon": 73.0483497,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 353
+   },
+   {
+    "name": "Stock Exchange",
+    "lat": 33.7115094,
+    "lon": 73.0590242,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 326
+   },
+   {
+    "name": "7th Avenue",
+    "lat": 33.7181576,
+    "lon": 73.0718909,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 864
+   },
+   {
+    "name": "Shaheed-e-Millat",
+    "lat": 33.7214099,
+    "lon": 73.0779465,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 453
+   },
+   {
+    "name": "Parade Ground",
+    "lat": 33.7248,
+    "lon": 73.0843,
+    "approx": false,
+    "source": "osm"
+   },
+   {
+    "name": "Pak Secretariat",
+    "lat": 33.7351254,
+    "lon": 73.0923194,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 278
+   }
+  ],
+  "hours": [
+   6.25,
+   22.0
+  ]
+ },
+ "Orange (Metro)": {
+  "headway_min": 10,
+  "brt_kmh": 40,
+  "fare": 100,
+  "stations": [
+   {
+    "name": "Faiz Ahmad Faiz",
+    "lat": 33.6755,
+    "lon": 73.0545,
+    "approx": false
+   },
+   {
+    "name": "Police Foundation",
+    "lat": 33.6634,
+    "lon": 73.0083,
+    "approx": false
+   },
+   {
+    "name": "NUST",
+    "lat": 33.6555,
+    "lon": 72.9931,
+    "approx": false
+   },
+   {
+    "name": "G-13 / Golra",
+    "lat": 33.6404,
+    "lon": 72.9615,
+    "approx": false
+   },
+   {
+    "name": "Airport",
+    "lat": 33.5559873,
+    "lon": 72.837367,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 1169,
+    "verify": true
+   }
+  ],
+  "hours": [
+   6.25,
+   22.0
+  ]
+ },
+ "Green (e-bus)": {
+  "headway_min": 6,
+  "brt_kmh": null,
+  "fare": 100,
+  "stations": [
+   {
+    "name": "PIMS",
+    "lat": 33.7059138,
+    "lon": 73.0483497,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 353
+   },
+   {
+    "name": "Aabpara",
+    "lat": 33.7084243,
+    "lon": 73.0901733,
+    "approx": false,
+    "source": "nominatim",
+    "moved_m": 1451,
+    "verify": true
+   },
+   {
+    "name": "Shahdara Turn",
+    "lat": 33.73,
+    "lon": 73.145,
+    "approx": true
+   },
+   {
+    "name": "Bhara Kahu",
+    "lat": 33.7381,
+    "lon": 73.1855,
+    "approx": true
+   }
+  ],
+  "hours": [
+   6.25,
+   22.0
+  ]
+ },
+ "Blue (e-bus)": {
+  "headway_min": 6,
+  "brt_kmh": null,
+  "fare": 100,
+  "stations": [
+   {
+    "name": "PIMS",
+    "lat": 33.7059,
+    "lon": 73.0483,
+    "approx": false
+   },
+   {
+    "name": "G-7 / G-8",
+    "lat": 33.696,
+    "lon": 73.064,
+    "approx": true
+   },
+   {
+    "name": "I-8 (Parade Ground)",
+    "lat": 33.6733,
+    "lon": 73.0809,
+    "approx": false
+   },
+   {
+    "name": "Dhok Kala Khan",
+    "lat": 33.6545,
+    "lon": 73.0923,
+    "approx": false
+   },
+   {
+    "name": "Kuri Road",
+    "lat": 33.6427,
+    "lon": 73.1039,
+    "approx": false
+   },
+   {
+    "name": "Khanna Pul",
+    "lat": 33.6293,
+    "lon": 73.1136,
+    "approx": false
+   },
+   {
+    "name": "Fazaia",
+    "lat": 33.6194,
+    "lon": 73.1165,
+    "approx": true
+   },
+   {
+    "name": "Gangal",
+    "lat": 33.613,
+    "lon": 73.1261,
+    "approx": false
+   },
+   {
+    "name": "Koral",
+    "lat": 33.6056,
+    "lon": 73.1312,
+    "approx": false
+   },
+   {
+    "name": "Gulberg",
+    "lat": 33.6019,
+    "lon": 73.1564,
+    "approx": true
+   }
+  ],
+  "hours": [
+   6.25,
+   22.0
+  ]
+ },
+ "Orange Line: Dera Gujran → Ali Town": {
+  "headway_min": 5,
+  "brt_kmh": 33,
+  "fare": 50,
+  "hours": [
+   6.0,
+   22.0
+  ],
+  "stations": [
+   {
+    "name": "Dera Gujran",
+    "lat": 31.589716,
+    "lon": 74.431305,
+    "approx": false
+   },
+   {
+    "name": "Islam Park",
+    "lat": 31.588858,
+    "lon": 74.422838,
+    "approx": false
+   },
+   {
+    "name": "Salamatpura",
+    "lat": 31.587886,
+    "lon": 74.41304,
+    "approx": false
+   },
+   {
+    "name": "Mahmood Booti",
+    "lat": 31.58684,
+    "lon": 74.402432,
+    "approx": false
+   },
+   {
+    "name": "Pakistan Mint Station",
+    "lat": 31.585308,
+    "lon": 74.389269,
+    "approx": false
+   },
+   {
+    "name": "Shalimar Garden Station",
+    "lat": 31.583453,
+    "lon": 74.379739,
+    "approx": false
+   },
+   {
+    "name": "Baghbanpura",
+    "lat": 31.579438,
+    "lon": 74.370771,
+    "approx": false
+   },
+   {
+    "name": "U.E.T",
+    "lat": 31.577301,
+    "lon": 74.360731,
+    "approx": false
+   },
+   {
+    "name": "Sultanpura",
+    "lat": 31.575781,
+    "lon": 74.35075,
+    "approx": false
+   },
+   {
+    "name": "Railway Station",
+    "lat": 31.572325,
+    "lon": 74.336142,
+    "approx": false
+   },
+   {
+    "name": "Lakshmi",
+    "lat": 31.568672,
+    "lon": 74.327171,
+    "approx": false
+   },
+   {
+    "name": "G.P.O",
+    "lat": 31.565538,
+    "lon": 74.314244,
+    "approx": false
+   },
+   {
+    "name": "Anarkali",
+    "lat": 31.562466,
+    "lon": 74.309374,
+    "approx": false
+   },
+   {
+    "name": "Chauburji",
+    "lat": 31.552369,
+    "lon": 74.302886,
+    "approx": false
+   },
+   {
+    "name": "Gulshan-e-Ravi",
+    "lat": 31.544966,
+    "lon": 74.295211,
+    "approx": false
+   },
+   {
+    "name": "Samanabad",
+    "lat": 31.539821,
+    "lon": 74.292779,
+    "approx": false
+   },
+   {
+    "name": "Bund Road",
+    "lat": 31.532289,
+    "lon": 74.287593,
+    "approx": false
+   },
+   {
+    "name": "Salahudin Road",
+    "lat": 31.524711,
+    "lon": 74.283287,
+    "approx": false
+   },
+   {
+    "name": "Shahnoor",
+    "lat": 31.517447,
+    "lon": 74.27761,
+    "approx": false
+   },
+   {
+    "name": "Sabzazar",
+    "lat": 31.510128,
+    "lon": 74.272816,
+    "approx": false
+   },
+   {
+    "name": "Awan Town",
+    "lat": 31.503332,
+    "lon": 74.268264,
+    "approx": false
+   },
+   {
+    "name": "Wahdat Road",
+    "lat": 31.494715,
+    "lon": 74.263322,
+    "approx": false
+   },
+   {
+    "name": "Hanjarwal",
+    "lat": 31.48632,
+    "lon": 74.258339,
+    "approx": false
+   },
+   {
+    "name": "Canal View",
+    "lat": 31.480758,
+    "lon": 74.249195,
+    "approx": false
+   },
+   {
+    "name": "Thokar Niaz Baig",
+    "lat": 31.473621,
+    "lon": 74.24175,
+    "approx": false
+   },
+   {
+    "name": "Ali Town",
+    "lat": 31.464317,
+    "lon": 74.243851,
+    "approx": false
+   }
+  ],
+  "osm": 11803498
+ },
+ "FR-4": {
+  "headway_min": 12,
+  "brt_kmh": null,
+  "fare": 50,
+  "hours": [
+   6.0,
+   22.0
+  ],
+  "stations": [
+   {
+    "name": "PIMS Gate FR",
+    "lat": 33.706108,
+    "lon": 73.052014,
+    "approx": false
+   },
+   {
+    "name": "Children Hospital",
+    "lat": 33.705294,
+    "lon": 73.05566,
+    "approx": false
+   },
+   {
+    "name": "Bank Colony",
+    "lat": 33.700394,
+    "lon": 73.061979,
+    "approx": false
+   },
+   {
+    "name": "Silai Centre",
+    "lat": 33.702024,
+    "lon": 73.065021,
+    "approx": false
+   },
+   {
+    "name": "Sitara Market",
+    "lat": 33.705843,
+    "lon": 73.066964,
+    "approx": false
+   },
+   {
+    "name": "Puli Stop",
+    "lat": 33.706959,
+    "lon": 73.070502,
+    "approx": false
+   },
+   {
+    "name": "Iqbal Hall",
+    "lat": 33.708658,
+    "lon": 73.073689,
+    "approx": false
+   },
+   {
+    "name": "G-6/1-2",
+    "lat": 33.71251,
+    "lon": 73.079964,
+    "approx": false
+   },
+   {
+    "name": "Melody Market",
+    "lat": 33.714763,
+    "lon": 73.084905,
+    "approx": false
+   },
+   {
+    "name": "Aabpara Market",
+    "lat": 33.710215,
+    "lon": 73.088404,
+    "approx": false
+   },
+   {
+    "name": "Municipal Corporation",
+    "lat": 33.715959,
+    "lon": 73.087289,
+    "approx": false
+   },
+   {
+    "name": "ICB College",
+    "lat": 33.71781,
+    "lon": 73.08994,
+    "approx": false
+   },
+   {
+    "name": "Nadra Chowk",
+    "lat": 33.720271,
+    "lon": 73.095299,
+    "approx": false
+   },
+   {
+    "name": "Lodges Park",
+    "lat": 33.716589,
+    "lon": 73.098141,
+    "approx": false
+   },
+   {
+    "name": "Sukh Chayn Park",
+    "lat": 33.713604,
+    "lon": 73.10032,
+    "approx": false
+   },
+   {
+    "name": "Ministry of Foreign Affairs",
+    "lat": 33.718132,
+    "lon": 73.103852,
+    "approx": false
+   },
+   {
+    "name": "Radio Pakistan",
+    "lat": 33.722439,
+    "lon": 73.100568,
+    "approx": false
+   },
+   {
+    "name": "National Library",
+    "lat": 33.724631,
+    "lon": 73.102699,
+    "approx": false
+   },
+   {
+    "name": "Secretariat Police Station",
+    "lat": 33.726678,
+    "lon": 73.106512,
+    "approx": false
+   },
+   {
+    "name": "Aiwan-e-Sadar Colony",
+    "lat": 33.733498,
+    "lon": 73.108594,
+    "approx": false
+   },
+   {
+    "name": "Muslim Colony",
+    "lat": 33.739082,
+    "lon": 73.10836,
+    "approx": false
+   },
+   {
+    "name": "Bari Imam",
+    "lat": 33.743403,
+    "lon": 73.109381,
+    "approx": false
+   }
+  ],
+  "osm": 18946704
+ }
+}

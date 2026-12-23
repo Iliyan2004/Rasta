@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Rasta</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="stylesheet" href="lib/mapbox-gl.css">
+<link rel="stylesheet" href="app.css">
+<script src="lib/mapbox-gl.js"></script>
+<script src="native.js"></script>
+<script src="icons.js"></script>
+<script src="style.js"></script>
+<script src="mapshim.js"></script>
+</head><body>
+<div id="map"></div>
+
+<!-- ============ on the map ============ -->
+<div id="badge" class="layer" hidden></div>
+<button id="compass" class="layer card round" aria-label="Point north" hidden><span></span></button>
+<div id="fabs" class="layer">
+  <button id="layersBtn" class="card round" aria-label="What the map shows" data-ic="stack"></button>
+  <button id="tiltBtn" class="card round" aria-label="Look at the city in 3D">3D</button>
+  <button id="locBtn" class="card round" aria-label="Your location" data-ic="navigation-arrow"></button>
+</div>
+
+<!-- ============ home: search, your places, what is nearby ============ -->
+<section id="explore" class="layer sheet" aria-label="Search">
+  <div class="grab"></div>
+  <div class="hrow">
+    <label class="searchbar"><span data-ic="magnifying-glass"></span><input id="q" placeholder="Where to?" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">
+      <button id="clearQ" aria-label="Clear" data-ic="x" hidden></button><button id="avatar" class="avatar" aria-label="You and settings">R</button></label>
+    <button id="cancelQ" class="link">Cancel</button>
+  </div>
+  <div id="suggest" hidden></div>
+  <div id="homeTop"><div id="homeGo" class="gos"></div><div id="homeFav" class="favs"></div></div>
+  <div id="homeBody">
+    <div id="homeRecent"></div>
+    <h3>Nearby</h3>
+    <div id="chips" class="kinds"></div>
+    <div id="homeWeek"></div>
+  </div>
+</section>
+
+<!-- ============ place, directions and lists ============ -->
+<section id="sheet" class="layer sheet" aria-label="Details" hidden>
+  <div class="grab"></div>
+  <button id="sheetX" class="xbtn" aria-label="Close" data-ic="x"></button>
+  <div id="dirHeader" hidden>
+    <h2>Directions</h2>
+    <div class="seg modes" id="modes">
+      <button data-mode="drive" class="on" aria-label="Drive" data-ic="car-profile"><span></span></button>
+      <button data-mode="motorcycle" aria-label="Motorcycle" data-ic="motorcycle"><span></span></button>
+      <button data-mode="transit" aria-label="Bus and metro" data-ic="bus"><span></span></button>
+      <button data-mode="walk" aria-label="Walk" data-ic="person-simple-walk"><span></span></button>
+      <button data-mode="bicycle" aria-label="Bicycle" data-ic="bicycle"><span></span></button>
+    </div>
+    <div class="group fields">
+      <div class="field"><span class="dot from"></span><input id="fromIn" placeholder="Starting point"></div>
+      <div class="field"><span class="dot to"></span><input id="toIn" placeholder="Destination"></div>
+      <button id="swapBtn" aria-label="Swap start and destination" data-ic="arrows-down-up"></button>
+    </div>
+    <div id="dirSuggest" hidden></div>
+    <div class="opts">
+      <label class="chip"><span data-ic="clock"></span><select id="leave" aria-label="When to leave"><option value="">Leave now</option></select></label>
+      <input type="checkbox" id="optFuel" hidden>
+    </div>
+  </div>
+  <div id="sheetBody"></div>
+</section>
+
+<!-- ============ driving ============ -->
+<div id="navTop" class="layer" hidden>
+  <div class="banner">
+    <div class="turn">
+      <div class="mIcon" id="mIcon"></div>
+      <div class="mText"><div class="mDist" id="mDist"></div><div class="mRoad" id="mRoad" aria-live="polite"></div></div>
+    </div>
+    <div class="lanes" id="lanes" hidden></div>
+    <div class="then" id="then" hidden></div>
+    <div class="turnbar"><i id="turnbar"></i></div>
+  </div>
+</div>
+<div id="navFabs" class="layer" hidden>
+  <button class="card round go" id="recenterBtn" aria-label="Back to my position" data-ic="navigation-arrow" hidden></button>
+  <button class="card round" id="muteBtn" aria-label="Voice"></button>
+  <button class="card round" id="reportBtn" aria-label="Report something" data-ic="warning"></button>
+</div>
+<div id="speed" class="layer" hidden><div class="limit" id="limit" hidden></div><div class="cur card"><b id="curSpd">0</b><small>km/h</small></div></div>
+<section id="navBottom" class="layer sheet" hidden>
+  <div class="grab"></div>
+  <div class="navrow">
+    <button class="eta" id="etaBtn" aria-label="Trip options" aria-expanded="false">
+      <span class="main"><b id="etaMin"></b><small id="etaUnit">min</small></span><span class="more"><b id="etaAt"></b><small><span id="etaKm"></span> km left</small></span></button>
+    <button class="end" id="exitNav">End</button>
+  </div>
+  <div class="ribbon" id="ribbon" aria-hidden="true"></div>
+  <div id="tripMenu" hidden>
+    <div class="tiles"><button id="routeOverview"><span data-ic="path"></span>Whole route</button>
+      <button id="tripShare"><span data-ic="share-fat"></span>Share arrival</button></div>
+    <h3>Stop on the way</h3>
+    <div class="kinds" id="tripKinds"></div>
+    <div id="tripList"></div>
+  </div>
+</section>
+
+<!-- ============ panels ============ -->
+<section id="settings" class="layer sheet panel" aria-label="You and settings" hidden></section>
+<section id="layersPanel" class="layer sheet panel" aria-label="Map" hidden></section>
+<section id="reportPanel" class="layer sheet panel" aria-label="Report" hidden></section>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>Icons.fill(document);</script>
+<script src="app.js"></script>
+<script src="features.js"></script>
+<script src="settings.js"></script>
+<script src="mycar.js"></script>
+<script src="home.js"></script>
+<script src="mesh3d.js"></script>
+<script src="street3d.js"></script>
+<script src="landmarks.js"></script>
+<script src="roads.js"></script>
+</body></html>
