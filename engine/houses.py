@@ -3,13 +3,13 @@
 Small ones are stored as a turned rectangle, big ones with their outline. tile(x, y) answers one square of zoom 15 in Mapbox's tile
 format. Every number of a tile is written with the same length, so NumPy can write thousands of houses in one go.
 """
-import lzma, mmap, os, threading
+import mmap, os, threading
 from functools import lru_cache
 import numpy as np
+from cch_router import unpack
 from paths import D
 
 Z, HALF, K, SIDE = 15, 2048, 2, 2 ** 13          # places are kept in steps of 1/2048 of a square: half a metre
-PACK = [{"id": lzma.FILTER_LZMA2, "preset": 9, "dict_size": 1 << 23, "lc": 0, "lp": 0, "pb": 0}]
 LOCK = threading.Lock()
 
 
@@ -22,7 +22,7 @@ def book():
 @lru_cache(4)
 def block(g):
     """Some squares of zoom 13 -> where each of their 16 parts starts, rectangles (x, y, half sizes, angle, height), outlines."""
-    m, _, B = book(); q, n, k, p, a = B[g].tolist(); b = lzma.decompress(m[a:int(B[g + 1, 4])], format=lzma.FORMAT_RAW, filters=PACK); at = 0; q *= 16
+    m, _, B = book(); q, n, k, p, a = B[g].tolist(); b = unpack(m[a:int(B[g + 1, 4])], 0, 1, False); at = 0; q *= 16
     def col(c, t="u1"):
         nonlocal at
         a = np.frombuffer(b, t, c, at); at += a.nbytes; return a

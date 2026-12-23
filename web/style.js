@@ -78,7 +78,7 @@ const Style = (() => {
     place('city-label', 3, 14, ['city'], ['interpolate', ['linear'], ['zoom'], 4, ['interpolate', ['linear'], ['get', 'symbolrank'], 6, 14, 14, 11], 11, ['interpolate', ['linear'], ['get', 'symbolrank'], 6, 27, 14, 20]], BOLD, 'text', BOTH);
     sym('country-label', 'place_label', 2, ['==', ['get', 'type'], 'country'], {'text-size': 15, 'text-letter-spacing': .12, 'text-transform': 'uppercase', 'text-font': BOLD}, 'soft', {maxzoom: 6});
     const own = {background: 'background', fill: 'fill', line: 'line'}; for (const l of L) if (own[l.type]) l.paint[own[l.type] + '-emissive-strength'] = 1;      // flat things keep their exact colours; the sun lights only what stands up
-    const mine = kind => [`${location.origin}/api/map/${kind}`];
+    const mine = kind => [`${MAPS}map/${kind}`];
     return {version: 8, name: dark ? 'night' : 'day', glyphs: '/none/{fontstack}/{range}', layers: L, sources: {
       composite: {type: 'vector', tiles: mine('streets/{z}/{x}/{y}'), minzoom: 3, maxzoom: 14, attribution: '© OpenStreetMap, Overture Maps, Foursquare'},
       houses: {type: 'vector', tiles: mine('houses/{x}/{y}'), minzoom: 15, maxzoom: 15},

@@ -5,6 +5,7 @@ the difference to the number before. Reading one column of one block touches not
 """
 import json, lzma, mmap
 import numpy as np
+from cch_router import unpack, unpack_all                                            # our own: the unpacker in Python for iPhone is very slow
 
 HOW = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": 1 << 22, "lc": 0, "lp": 0, "pb": 0}]
 
@@ -31,11 +32,8 @@ def planes(a, step=False):
 
 
 def column(b, n, kind, step=False):
-    if kind == "text": return lzma.decompress(b, format=lzma.FORMAT_RAW, filters=WORDS) if len(b) else b""
-    kind = np.dtype(kind)
-    if not len(b): return np.zeros(n, kind)
-    a = np.frombuffer(lzma.decompress(b, format=lzma.FORMAT_RAW, filters=HOW), np.uint8).reshape(kind.itemsize, n).T.copy().view("<i%d" % kind.itemsize).ravel()
-    return np.cumsum(unfold(a), dtype=a.dtype) if step else a.view(kind)
+    if kind == "text": return unpack(b, 0, 1, False).tobytes() if len(b) else b""
+    kind = np.dtype(kind); return unpack(b, n * kind.itemsize, kind.itemsize, step).view(kind) if len(b) and n else np.zeros(n, kind)
 
 
 def write(path, cols, blocks, meta):
@@ -50,8 +48,14 @@ def write(path, cols, blocks, meta):
 class Pack:
     def __init__(self, path):
         with open(path, "rb") as fh: self.m = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
-        head = json.loads(lzma.decompress(self.m[int(np.frombuffer(self.m, "<i8", 1, len(self.m) - 8)[0]):-8])); self.meta = head["meta"]
+        head = json.loads(unpack(self.m[int(np.frombuffer(self.m, "<i8", 1, len(self.m) - 8)[0]):-8], 0, 1, False).tobytes()); self.meta = head["meta"]
         self.cols = {c[0]: (i, *c[1:]) for i, c in enumerate(head["cols"])}; self.at = np.r_[0, np.cumsum(head["size"], dtype=np.int64)]; self.count = np.array(head["count"], np.int32)
 
     def __call__(self, block, name):
         i, kind, step = self.cols[name]; k = block * len(self.cols) + i; return column(self.m[int(self.at[k]):int(self.at[k + 1])], int(self.count[k]), kind, step)
+
+    def many(self, wanted):
+        """[(block, name), ...] -> their numbers, unpacked side by side. Not for text."""
+        jobs, kinds = [], []
+        for block, name in wanted: i, kind, step = self.cols[name]; k = block * len(self.cols) + i; kind = np.dtype(kind); kinds.append(kind); jobs.append((self.m[int(self.at[k]):int(self.at[k + 1])], int(self.count[k]) * kind.itemsize, kind.itemsize, step))
+        return [a.view(k) for a, k in zip(unpack_all(jobs), kinds)]

@@ -117,7 +117,7 @@ const Roads = (() => {
       for (const p of at) for (const a of await API(`scenery?at=${p[0].toFixed(5)},${p[1].toFixed(5)}&r=1500`)) a.drawn ? want.add(a.id) : full = false;
       whole = full && want.size > 0; base();
       const add = [...want].filter(i => !areas.has(i)).slice(0, 5), drop = [...areas.keys()].filter(i => !want.has(i));
-      for (const i of add) { const d = await API('scenery/' + i); areas.set(i, Object.assign(features(d.roads), {decks: d.decks, furniture: d.furniture})); }
+      for (const i of add) { const d = await fetch(MAPS + 'scenery/' + i).then(r => r.json()); areas.set(i, Object.assign(features(d.roads), {decks: d.decks, furniture: d.furniture})); }
       if (areas.size > 5) drop.slice(0, areas.size - 5).forEach(i => areas.delete(i));     // the oldest ones go first
       const moved = seglen(at[0], [origin.lat, origin.lon]) > 40000;
       if (moved) { origin.lat = +at[0][0].toFixed(3); origin.lon = +at[0][1].toFixed(3); Mesh3D.moved(); Street3D.moved(); }

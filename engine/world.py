@@ -10,6 +10,7 @@ import gc, json, math, os, threading, time
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import numpy as np
+import clock
 from pack import Pack, unfold
 from paths import D
 
@@ -66,7 +67,7 @@ class World:
     def __init__(self):
         self.pack = Pack(os.path.join(D, "roads.bin")); m = self.meta = self.pack.meta; self.n_roads, self.n_nodes, self.text = m["roads"], m["nodes"], m["text"]
         self.tiles = np.array(m["tiles"])                                                       # south, west, north, east, first road, end
-        self.backbone = np.cumsum(self.pack(0, "road")); self.pool = ThreadPoolExecutor(4)      # block 0 holds the main roads, block i + 1 the other roads of tile i
+        self.backbone = np.cumsum(self.pack(0, "road"))      # block 0 holds the main roads, block i + 1 the other roads of tile i
         self.lock, self.used, self.eng = threading.Lock(), {}, None                             # tile -> when it was last asked for
         self.key = (np.zeros(0, int), None)
 
@@ -98,7 +99,8 @@ class World:
                 if k >= len(must) and room < size(i): continue
                 want.append(i); room -= size(i)
             for i in must: self.used[i] = now
-            self.build(want); return self.eng
+            with clock.part(f"build {len(want)} areas"): self.build(want)
+            return self.eng
 
     # ---------------- one window
     def build(self, tiles):
@@ -113,7 +115,9 @@ class World:
 
     def columns(self, blocks):
         """{column: [one array per block]}, unpacked on several cores at once."""
-        names = [n for n in self.pack.cols if n not in ("road", "road_osm_way")]; got = self.pool.map(lambda x: self.pack(*x), [(b, n) for n in names for b in blocks]); return {n: [next(got) for _ in blocks] for n in names}
+        names = [n for n in self.pack.cols if n not in ("road", "road_osm_way")]
+        with clock.part("unpack"): got = iter(self.pack.many([(b, n) for n in names for b in blocks]))
+        return {n: [next(got) for _ in blocks] for n in names}
 
     def window(self, tiles, only=None):
         """The network of these tiles plus all main roads; only=(a, b): nothing but the roads with these numbers. Roads keep the order of the files."""

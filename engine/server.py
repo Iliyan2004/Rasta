@@ -10,12 +10,13 @@ POST  /api/probe      {"trace": [[lat, lon, unix time], ...], "vehicle"}      ow
       /api/better     the rest of the current route -> a clearly faster one, if there is one
       /api/trip_done  {"trip_id", "actual_s", "gps"}    /api/trip_cancel    /api/review    /api/place_edit    /api/fuel_status
 """
-import base64, datetime as dt, itertools, json, math, os, socket, threading, time
+import base64, datetime as dt, itertools, json, math, os, re, socket, threading, time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 import numpy as np
 import requests
 
+import clock
 import features as F
 import hills, houses, scenery
 from streets import Streets
@@ -48,6 +49,24 @@ class Now:
     """The engine a question is answered with: the window that was current when the question came in (see world.py)."""
     held = threading.local()
     def __getattr__(self, k): return getattr(getattr(self.held, "eng", None) or WORLD.eng, k)
+
+
+class First:
+    """You wait for a route, not for the map around it: while one is worked out, new pieces of the map wait (but never for long)."""
+    def __init__(self): self.n, self.lock, self.free = 0, threading.Lock(), threading.Event(); self.free.set()
+
+    def __enter__(self):
+        with self.lock: self.n += 1; self.free.clear()
+
+    def __exit__(self, *_):
+        with self.lock:
+            self.n -= 1
+            if not self.n: self.free.set()
+
+    def wait(self): self.free.wait(4)
+
+
+FIRST = First()
 
 
 def know(*points):
@@ -410,6 +429,7 @@ class H(SimpleHTTPRequestHandler):
 
     def end_headers(self):
         if not self.path.startswith(("/api/", "/models/")): self.send_header("Cache-Control", "no-cache")      # after an app update: the new files
+        elif self.server.server_port != PORT: self.send_header("Access-Control-Allow-Origin", "*")      # the map comes from an address of its own
         super().end_headers()
 
     def send_json(self, obj, code=200):
@@ -418,11 +438,19 @@ class H(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
 
     def do_GET(self):
+        if not self.path.startswith("/api/"): return self.answer()
+        clock.hurry()
+        with clock.part(re.sub(r"\?|/(?=\d)", " ", self.path[5:60], count=1)):
+            if not self.path.startswith("/api/route?first=1"): return self.answer()
+            with FIRST: self.answer()
+
+    def answer(self):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         ENG.held.eng = WORLD.eng
         try:
             p = u.path
+            if p.startswith(("/api/map/", "/api/scenery/")) or p == "/api/traffic": FIRST.wait()
             if p == "/api/route":
                 o, d = pt(q["o"]), pt(q["d"]); know(o, d); ctx = ctx_from(q)
                 mode = q.get("mode", "drive"); t = time.perf_counter()
@@ -495,7 +523,10 @@ class H(SimpleHTTPRequestHandler):
                 know(pt(q["at"])); return self.send_json(SEARCH.reverse(ENG, *pt(q["at"])))
             if p == "/api/traffic":
                 s_, w_, n_, e_ = map(float, q["bbox"].split(",")); z = int(float(q.get("z", 13)))
-                if z >= 13: know(((s_ + n_) / 2, (w_ + e_) / 2))
+                if z >= 13:
+                    at = ((s_ + n_) / 2, (w_ + e_) / 2)
+                    if not WORLD.covers([at]): time.sleep(2.5); FIRST.wait()       # somewhere new: if you ask for a route there now, its streets are loaded just once
+                    know(at)
                 maxcls = 1 if z < 9 else 2 if z < 12 else 3 if z < 14 else 4 if z < 16 else 6
                 ratio = traffic_ratio(); mid = ENG.mid; E = ENG.E
                 sel = np.nonzero((E["cls"] <= maxcls) & (mid[:, 0] > s_) & (mid[:, 0] < n_) & (mid[:, 1] > w_) & (mid[:, 1] < e_)
@@ -601,7 +632,7 @@ class H(SimpleHTTPRequestHandler):
                     write_json("reviews.json", REVIEWS)
                 return self.send_json({"ok": True})
             if u.path == "/api/tour":         # what a test run (web/tour.js) saw
-                done = read_json("tour.json", []) if body["out"].get("n") != 1 else []; write_json("tour.json", done + [body["out"]])
+                done = read_json("tour.json", []) if body["out"].get("n") != 1 else []; write_json("tour.json", done + [dict(body["out"], engine=clock.report())])
                 if body["jpeg"]:
                     with open(os.path.join(D, f"tour-{int(body['out']['n'])}.jpg"), "wb") as fh: fh.write(base64.b64decode(body["jpeg"]))
                 return self.send_json({"ok": True})
@@ -629,7 +660,8 @@ class H(SimpleHTTPRequestHandler):
 
 
 PORT = 8765                      # fixed: the interface keeps your saved places under this address
-_SRV = {"http": None}
+MAP_PORT = 8766                  # the pieces of the map: a web page asks one address for six things at a time, and a route must not queue behind them
+_SRV = {}
 
 
 class Server(ThreadingHTTPServer):
@@ -639,14 +671,15 @@ class Server(ThreadingHTTPServer):
 
 def serve():
     """Starts answering. Called again whenever the app returns to the screen: iOS may have closed the socket meanwhile."""
-    old = _SRV["http"]
-    if old:
-        try:
-            with socket.create_connection(("127.0.0.1", PORT), 1): return
-        except OSError:
-            old.server_close()
-    _SRV["http"] = h = Server(("127.0.0.1", PORT), H)
-    threading.Thread(target=h.serve_forever, daemon=True).start()
+    for port in (MAP_PORT, PORT):
+        old = _SRV.get(port)
+        if old:
+            try:
+                with socket.create_connection(("127.0.0.1", port), 1): continue
+            except OSError:
+                old.server_close()
+        _SRV[port] = h = Server(("127.0.0.1", port), H)
+        threading.Thread(target=h.serve_forever, daemon=True).start()
 
 
 def background():

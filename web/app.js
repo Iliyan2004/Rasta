@@ -434,7 +434,7 @@ async function computeRoutes() {
   if (!to) return;
   lyRoute.clearLayers();
   sheet(SKEL); routes = []; const mine = computeRoutes.n = (computeRoutes.n || 0) + 1, q = routeQuery(mode).toString();
-  const r = await API('route?' + q.replace('alt=1', 'alt=0')).catch(() => null);
+  const r = await API('route?first=1&' + q.replace('alt=1', 'alt=0')).catch(() => null);
   if (state !== 'directions' || mine !== computeRoutes.n) return;
   if (!r || r.error) return sheet(`<div class="empty"><b>No route found</b><br>${r && r.error !== 'no route' ? esc(r.error) : 'No road that this vehicle may use connects these two places.'}</div>`);
   if (r.mode === 'transit' || (r.mode === 'walk' && MODES[mode].mode === 'transit')) return showTransit(r);
@@ -753,7 +753,7 @@ const Nav = {
   async fromHere() {
     const q = routeQuery(mode, false); q.set('o', me.join(',')); q.set('replace', this.route.trip_id || ''); q.set('alt', 0); q.set('when', '');
     const h = this.heading(); if (h != null) q.set('heading', Math.round(h));
-    return API('route?' + q);
+    return API('route?first=1&' + q);
   },
   heading() { return meSpeed < 8 ? null : (this.simulating ? this.rawHdg : meHeading + 360) % 360; },
   cur() { return this.sd != null ? this.sd : this.s; },

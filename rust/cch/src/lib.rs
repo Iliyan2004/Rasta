@@ -7,11 +7,15 @@
 
 use numpy::{PyArray1, PyReadonlyArray1, PyReadonlyArray2, IntoPyArray};
 use pyo3::prelude::*;
+use pyo3::pybacked::PyBackedBytes;
 use rayon::prelude::*;
+use lzma_rust2::{Lzma2Reader, XzReader};
+use std::io::Read;
 use std::sync::Arc;
 
 const NONE: u32 = u32::MAX;
 const INF: f32 = f32::INFINITY;
+const DICT: u32 = 1 << 23;          // the largest one the map files are written with
 
 struct Topo {
     n: usize,
@@ -543,10 +547,51 @@ fn positions<'py>(py: Python<'py>, start: PyReadonlyArray1<i64>, at: PyReadonlyA
     Ok((mid.into_pyarray_bound(py), own.into_pyarray_bound(py), xy.into_pyarray_bound(py), key.into_pyarray_bound(py), lo, side))
 }
 
+/// One packed column of the map files (engine/pack.py). `size`: how many bytes it unpacks to, 0 if not known. Numbers of `item` bytes are kept
+/// plane by plane; with `step` each one is the folded difference to the one before. Python for iPhone comes with an unpacker compiled
+/// without optimisation, several times slower than this one.
+#[pyfunction]
+fn unpack<'py>(py: Python<'py>, data: &[u8], size: usize, item: usize, step: bool) -> PyResult<Bound<'py, PyArray1<u8>>> {
+    Ok(py.allow_threads(|| column(data, size, item, step))?.into_pyarray_bound(py))
+}
+
+/// Many columns at once on all cores, without going back to Python in between.
+#[pyfunction]
+fn unpack_all<'py>(py: Python<'py>, jobs: Vec<(PyBackedBytes, usize, usize, bool)>) -> PyResult<Vec<Bound<'py, PyArray1<u8>>>> {
+    let out = py.allow_threads(|| jobs.par_iter().with_max_len(8).map(|(d, size, item, step)| column(d, *size, *item, *step)).collect::<std::io::Result<Vec<_>>>())?;
+    Ok(out.into_iter().map(|a| a.into_pyarray_bound(py)).collect())
+}
+
+fn column(data: &[u8], size: usize, item: usize, step: bool) -> std::io::Result<Vec<u8>> {
+    if data.is_empty() { return Ok(vec![0; size]); }                                             // nothing but zeros is not written at all
+    let mut raw = Vec::with_capacity(size);
+    if data.starts_with(b"\xFD7zXZ\0") { XzReader::new(data, true).read_to_end(&mut raw)?; }
+    else { Lzma2Reader::new(data, if size == 0 { DICT } else { size.clamp(4096, DICT as usize) as u32 }, None).read_to_end(&mut raw)?; }
+    if size > 0 && raw.len() != size { return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "a column of the wrong length")); }
+    Ok(match (item, step) {
+        (1, false) => raw,
+        (1, true) => numbers::<1>(&raw, true), (2, _) => numbers::<2>(&raw, step), (4, _) => numbers::<4>(&raw, step), _ => numbers::<8>(&raw, step),
+    })
+}
+
+fn numbers<const B: usize>(raw: &[u8], step: bool) -> Vec<u8> {
+    let n = raw.len() / B; let mut out = vec![0u8; n * B]; let mut sum = 0u64;
+    for (i, o) in out.chunks_exact_mut(B).enumerate() {
+        for k in 0..B { o[k] = raw[k * n + i]; }
+        if step {
+            let mut b = [0u8; 8]; b[..B].copy_from_slice(o); let v = u64::from_le_bytes(b);
+            sum = sum.wrapping_add((v >> 1) ^ (v & 1).wrapping_neg()); o.copy_from_slice(&sum.to_le_bytes()[..B]);
+        }
+    }
+    out
+}
+
 #[pymodule]
 fn cch_router(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CCH>()?;
     m.add_class::<Metric>()?;
     m.add_function(wrap_pyfunction!(positions, m)?)?;
+    m.add_function(wrap_pyfunction!(unpack, m)?)?;
+    m.add_function(wrap_pyfunction!(unpack_all, m)?)?;
     Ok(())
 }

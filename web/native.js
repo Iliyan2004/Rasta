@@ -1,6 +1,7 @@
 // The page's side of the iPhone app (the other side is App/Bridge.swift): location, voice, sharing, reminders and the screen.
 // In an ordinary browser, used only for testing, the browser's own location and voice take over.
 'use strict';
+const MAPS = `http://${location.hostname}:${+location.port + 1}/api/`;      // the pieces of the map come from an address of their own (engine/server.py)
 const Native = (() => {
   const port = window.webkit && webkit.messageHandlers && webkit.messageHandlers.rasta;
   const phone = window.RASTA || {};                 // set by the app before the page loads: {urdu, hindi: is that voice installed?}

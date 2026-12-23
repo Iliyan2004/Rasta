@@ -11,6 +11,7 @@ crate-type = ["cdylib", "staticlib"]     # Python module for tests on a computer
 pyo3 = { version = "0.22", features = ["extension-module", "abi3-py39"] }
 numpy = "0.22"
 rayon = "1"
+lzma-rust2 = { version = "0.27.0", default-features = false, features = ["std", "xz", "optimization"] }
 
 [profile.release]
 opt-level = 3

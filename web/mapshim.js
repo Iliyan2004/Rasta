@@ -296,7 +296,7 @@
       const ml = this.ml, dark = this.dark, sun = Map_.sun(), C = Style.colours(dark);
       try {
         // hills are shaded, not raised: raised ground has to be drawn twice, and roads, decks and buildings never sat cleanly on it
-        if (!ml.getSource('dem')) ml.addSource('dem', {type: 'raster-dem', tiles: [location.origin + '/api/map/hills/{z}/{x}/{y}'], tileSize: 512, minzoom: 5, maxzoom: 9, encoding: 'terrarium'});
+        if (!ml.getSource('dem')) ml.addSource('dem', {type: 'raster-dem', tiles: [MAPS + 'map/hills/{z}/{x}/{y}'], tileSize: 512, minzoom: 5, maxzoom: 9, encoding: 'terrarium'});
         if (!ml.getLayer('hills') && this.kind !== 'satellite') ml.addLayer({id: 'hills', type: 'hillshade', source: 'dem', maxzoom: 15, paint: {
           'hillshade-exaggeration': dark ? .5 : .28, 'hillshade-illumination-direction': Math.round(sun.az) % 360,
           'hillshade-shadow-color': C.shade, 'hillshade-highlight-color': C.light, 'hillshade-accent-color': C.shade, 'hillshade-emissive-strength': 1}},
