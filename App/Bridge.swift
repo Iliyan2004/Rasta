@@ -16,7 +16,7 @@ final class Bridge: NSObject, ObservableObject {
             if let guide { show.update(guide.ride, front: front, now: true) }
             guard front else { return }
             show.fold()
-            if let guide { page?.evaluateJavaScript(guide.demo ? "Nav.simTo && Nav.simTo(\(guide.metres))" : "Object.assign(Pace, {near: \(guide.pace.near), far: \(guide.pace.far), moved: \(guide.moved)})") }
+            if let guide { page?.evaluateJavaScript(guide.demo ? "Nav.simTo && Nav.simTo(\(guide.metres))" : "Object.assign(Pace, {near: \(guide.pace.near), far: \(guide.pace.far), moved: \(guide.moved)}); if (Nav.active && \(guide.kept ?? 0)) Nav.kept = {route: Nav.route, at: \(guide.kept ?? 0)}") }
             if let fix = lastFix { send(fix) }
         }
     }

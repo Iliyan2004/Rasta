@@ -140,7 +140,7 @@ Nav.fromHere = function () {   // rerouting keeps the stops that are still ahead
 const _startNav = startNav;
 startNav = async function () {
   const r = routes[sel];
-  if (r && r.stops) { Nav.start(r); return; }      // multi-stop: navigate the joined route
+  if (r && r.stops) { Pace.reset(); Nav.start(r); return; }      // multi-stop: navigate the joined route
   return _startNav();
 };
 

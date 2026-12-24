@@ -22,7 +22,7 @@ final class Guide {
     private(set) var pace: (near: Double, far: Double) = (1, 1)
     private(set) var moved = false
     private var last: Date?
-    private var kept: Double?
+    private(set) var kept: Double?
     private var still = 0.0
     /// A demo drive has no positions: the page says how far it is, and behind other apps it goes on at the expected speed.
     let demo: Bool
@@ -46,9 +46,9 @@ final class Guide {
         }
         times = (route["times"] as? [[Double]] ?? []).filter { $0.count == 2 }.map { (at: $0[0], s: $0[1]) }
         to = route["to"] as? String ?? ""
-        if let p = route["pace"] as? [Double], p.count == 2 { set(pace: p) }
         demo = route["demo"] as? Bool ?? false
         lost = (route["lost"] as? [String: Any]).flatMap(Guide.say)
+        if let p = route["pace"] as? [Double], p.count == 2 { set(pace: p) }
     }
 
     private static func say(_ p: [String: Any]) -> Say? {
@@ -114,14 +114,14 @@ final class Guide {
         guard moved, seconds > 0 else { return }            // not on the way yet
         still = speed < min(1.5, expected / 4) ? still + min(seconds, 5) : 0
         func step(_ was: Double, _ tau: Double) -> Double { was + (r - was) * (1 - exp(-min(seconds, 5) / tau)) }
-        pace = (near: min(1.8, max(0.35, step(pace.near, still > 90 ? 60 : still > 0 ? 300 : 45))), far: min(1.6, max(0.5, step(pace.far, 600))))
+        pace = (near: min(1.8, max(0.35, step(pace.near, still > 90 ? 60 : still > 0 ? 300 : 45))), far: min(1.6, max(0.5, step(pace.far, still > 0 ? max(600, (times.last?.s ?? 0) - time(at: metres)) : 600))))
     }
 
-    /// Seconds to the end; the arrival time stays put until it is 20 s out, as in Nav.remaining() in web/app.js.
+    /// Seconds to the end; the arrival time stays put until it is 20 s out (a minute on a trip of hours), as in Nav.remaining() in web/app.js.
     private var left: Double {
         let now = Date().timeIntervalSince1970, raw = atPace
         if demo { return raw }
-        if abs(now + raw - (kept ?? 0)) > min(20, raw / 6) { kept = now + raw }
+        if abs(now + raw - (kept ?? 0)) > min(max(20, raw / 200), raw / 6) { kept = now + raw }
         return max(0, (kept ?? 0) - now)
     }
 

@@ -668,14 +668,15 @@ function speedProfile(nav) {
 // ------------------------------------------------------------------ navigation engine (client side)
 // How fast you are against what the route expects (1 = as expected): `near` follows the last minute and counts for the next 4 km,
 // `far` the last ten minutes and counts for the rest. The first 90 seconds of standing still weigh little: red lights are part of the expected time.
+// A stop counts for less in `far` the longer the trip still is: a red light must not add ten minutes to Lahore.
 // The same sums are in App/Guide.swift, for the lock screen.
 const Pace = {near: 1, far: 1, moved: false, still: 0,
   reset() { this.near = this.far = 1; this.moved = false; this.still = 0; },
-  feed(v, expected, dt) {
+  feed(v, expected, dt, rest) {
     if (v > Math.min(2, expected / 2)) this.moved = true; if (!this.moved || !(dt > 0)) return;            // not on the way yet
     this.still = v < Math.min(1.5, expected / 4) ? this.still + Math.min(dt, 5) : 0;
     const r = Math.min(2.5, v / Math.max(1, expected)), to = (was, tau) => was + (r - was) * (1 - Math.exp(-Math.min(dt, 5) / tau));
-    this.near = Math.min(1.8, Math.max(.35, to(this.near, this.still > 90 ? 60 : this.still ? 300 : 45))); this.far = Math.min(1.6, Math.max(.5, to(this.far, 600)));
+    this.near = Math.min(1.8, Math.max(.35, to(this.near, this.still > 90 ? 60 : this.still ? 300 : 45))); this.far = Math.min(1.6, Math.max(.5, to(this.far, this.still ? Math.max(600, rest) : 600)));
   },
   left(first, rest) { return first / this.near + rest / this.far; }};
 const Nav = {
@@ -792,7 +793,7 @@ const Nav = {
     // speed along the route: GPS Doppler speed when available, else from successive fixes (smoothed)
     let v = gpsSpeed != null && gpsSpeed >= 0 ? gpsSpeed : this.fix ? Math.max(0, (s - this.fix.s) / Math.max(.2, (now - this.fix.t) / 1000)) : 0;
     if (this.fix && gpsSpeed == null) v = this.fix.v * .4 + v * .6;
-    if (this.fix) Pace.feed(v / (this.simulating ? 3 : 1), this.expected(s), (now - this.fix.t) / 1000 * (this.simulating ? 3 : 1));
+    if (this.fix) Pace.feed(v / (this.simulating ? 3 : 1), this.expected(s), (now - this.fix.t) / 1000 * (this.simulating ? 3 : 1), this.due(this.total) - this.due(s));
     this.fix = {s, t: now, v: Math.min(v, 45)}; meSpeed = this.fix.v * 3.6 / (this.simulating ? 3 : 1);   // sim runs at 3x
     this.idx = bi; this.s = s; this.offDist = best;
     if (S.share && !this.simulating) { this.probe.push([p[0], p[1], ts]); if (this.probe.length >= 20) this.flush(false); }
@@ -818,9 +819,9 @@ const Nav = {
   heading() { return meSpeed < 8 ? null : (this.simulating ? this.rawHdg : meHeading + 360) % 360; },
   cur() { return this.sd != null ? this.sd : this.s; },
   step() { const st = this.route.steps, s = this.cur(); let k = 0; for (let i = 0; i < st.length; i++) if ((st[i].d || 0) <= s + 8) k = i; return k; },
-  remaining() {   // the arrival time stays put until it is 20 s out, so that the minutes don't flicker
+  remaining() {   // the arrival time stays put until it is 20 s out (a minute on a trip of hours), so that the minutes don't flicker
     const raw = this.left(), now = Date.now() / 1000, k = this.kept; if (this.simulating) return raw;
-    if (!k || k.route !== this.route || Math.abs(now + raw - k.at) > Math.min(20, raw / 6)) this.kept = {route: this.route, at: now + raw};
+    if (!k || k.route !== this.route || Math.abs(now + raw - k.at) > Math.min(Math.max(20, raw / 200), raw / 6)) this.kept = {route: this.route, at: now + raw};
     return Math.max(0, this.kept.at - now);
   },
   left() { const s = this.cur(), a = this.due(s), b = this.due(Math.min(this.total, s + 4000)), end = this.due(this.total); return Pace.left(Math.max(0, b - a), Math.max(0, end - b)); },
