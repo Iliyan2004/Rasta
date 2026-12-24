@@ -1,140 +1,27 @@
-// Rasta: Google's map with live traffic, Google's places and drive times in that traffic. It stands apart on purpose: Google's terms forbid
-// its places and traffic on or near another map, saving them, and reading them aloud. Needs internet and your own key (kept in this
-// phone's settings, never in the code). The second half puts them on Rasta's own map all the same: a switch for private tests, off
-// unless you turn it on (S.googleTest). It breaks those terms and must go before Rasta is given to anybody else.
+// Rasta: Google's places and live traffic, on Rasta's own map: in search, nearby and place details, and as the time and the colours of your
+// route. Needs internet and your own key (kept in this phone's settings, never in the code); without them Rasta uses its own data.
+// For private tests only: Google's terms forbid its content on another map, saving it and reading it aloud. Take this file out before Rasta
+// is given to anybody else.
 'use strict';
 
-const rastaMap = map;
 const Google = (() => {
-  // Requests a day: together below the 100 a Demo Key has for each service (maps; places = search + around + place; routes = route + colour),
-  // and in a month below what a normal key has free (1,000 place details and coloured routes, 5,000 searches and plain routes, 10,000 maps).
-  const MOST = {map: 90, search: 45, around: 24, place: 26, route: 60, colour: 30}, KINDS = [['fuel', 'Petrol', 'petrol station'], ['restaurant', 'Food', 'restaurant'], ['atm', 'Cash', 'ATM'], ['pharmacy', 'Pharmacy', 'pharmacy'], ['hospital', 'Hospitals', 'hospital'], ['shop', 'Shops', 'supermarket'], ['cafe', 'Cafés', 'cafe']];
-  const el = document.createElement('section'); el.id = 'google'; el.className = 'layer'; el.hidden = true; el.setAttribute('aria-label', 'Google map'); document.body.append(el);
-  let map = null, loading = null, usedKey = null, refused = false, marks = [], line = null, dot = null, found = [], turn = 0;
+  // Requests a day: together below the 100 a Demo Key has for each service (places = search + around + place; routes = colour), and in a
+  // month below what a normal key has free (1,000 place details and coloured routes, 5,000 searches)
+  const MOST = {search: 45, around: 24, place: 26, colour: 30};
   const key = () => LS.get('googleKey', '');
   // Google counts its days in California
   const day = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
   const used = () => { const c = LS.get('googleUsed', {}); return c.day === day() ? c : {day: day()}; };
   function take(what) { const c = used(); if ((c[what] || 0) >= MOST[what]) return false; c[what] = (c[what] || 0) + 1; LS.set('googleUsed', c); return true; }
   const full = what => LS.set('googleUsed', Object.assign(used(), {[what]: MOST[what]}));
-  const SPENT = 'Today\'s free Google requests are used up. They start again tomorrow. Rasta\'s own search always works.';
-  const why = (e, what) => { const t = String(e && e.message || e); if (/RESOURCE_EXHAUSTED|OVER_QUERY_LIMIT|quota|429/i.test(t)) { full(what); return SPENT; }
-    return /DENIED|not authorized|API key|403|ApiNotActivated/i.test(t) ? 'Google did not accept the key for this. Check it in the settings.' : navigator.onLine === false ? 'This needs internet' : 'Google is not answering. Please try again.'; };
-
-  function load() {
-    if (loading) return loading;
-    usedKey = key();
-    return loading = new Promise((ok, no) => {
-      window.gm_authFailure = () => { refused = true; no(Error('DENIED')); below(note('Google did not accept this key.') + keyForm()); };
-      window.googleReady = ok; const s = document.createElement('script');
-      s.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(usedKey)}&v=weekly&loading=async&callback=googleReady&language=en&region=PK`;
-      s.onerror = () => { s.remove(); loading = null; no(Error('offline')); }; document.head.append(s);
-    });
-  }
-  const note = t => `<div class="empty">${esc(t)}</div>`;
-  const below = html => { const b = el.querySelector('.gbelow'); if (b) { b.innerHTML = html; b.scrollTop = 0; wire(b); } };
-  const keyForm = () => `<div class="form gkey"><input placeholder="Google key" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"><button class="btn primary wide">Use this key</button></div>`;
-  function wire(b) { const f = b.querySelector('.gkey'); if (f) f.querySelector('button').onclick = () => setKey(f.querySelector('input').value); }
+  const why = (e, what) => { const t = String(e && e.message || e); if (/RESOURCE_EXHAUSTED|quota|429/i.test(t)) { full(what); return 'Today\'s free Google requests are used up. Rasta goes on with its own data.'; }
+    return /DENIED|not authorized|API key|403/i.test(t) ? 'Google did not accept the key. Check it in the settings.' : ''; };
   function setKey(k) {
-    k = k.trim(); if (k && !/^[\w.-]{20,200}$/.test(k)) { toast('This doesn\'t look like a Google key'); return false; }
-    LS.set('googleKey', k); if (!k) { done('Key removed'); return true; }
-    if (usedKey && (usedKey !== k || refused)) { LS.set('googleOpen', 1); location.reload(); return true; }      // Google's code takes one key per start
-    done('Key saved'); if (!el.hidden) open(); return true;
+    if (k && !/^[\w.-]{20,200}$/.test(k)) return toast('This doesn\'t look like a Google key');
+    LS.set('googleKey', k); done(k ? 'Key saved' : 'Key removed'); refresh();
   }
 
-  async function open(q = '') {
-    el.hidden = false; document.activeElement.blur();
-    if (!el.firstChild) {
-      el.innerHTML = `<div class="gtop"><button class="card round" id="gBack" aria-label="Back to Rasta's map">${ic('caret-left')}</button><label class="searchbar card"><input placeholder="Search Google" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"></label></div>
-        <div class="gmap"></div><div class="gbelow"></div>`;
-      $('gBack').onclick = close; const i = el.querySelector('.gtop input'); i.onkeydown = e => { if (e.key === 'Enter' && i.value.trim()) { i.blur(); search(i.value.trim()); } };
-    }
-    if (!key()) return below(`<h2>Google's map</h2><p class="sub">Live traffic, Google's places and drive times in that traffic. It needs internet and your own Google key.</p>${keyForm()}`);
-    if (!map) {
-      if (!take('map')) return below(note(SPENT));
-      below(note('Opening Google\'s map'));
-      try {
-        await load(); const {Map} = await google.maps.importLibrary('maps');
-        map = new Map(el.querySelector('.gmap'), {center: {lat: me[0], lng: me[1]}, zoom: 14, disableDefaultUI: true, gestureHandling: 'greedy', colorScheme: document.body.classList.contains('dark') ? 'DARK' : 'LIGHT'});
-        new google.maps.TrafficLayer({map});
-        map.addListener('click', e => { if (e.placeId) { e.stop(); place({id: e.placeId, at: e.latLng}); } });
-      } catch (e) { if (!el.querySelector('.gkey')) below(note(why(e, 'map'))); return; }
-    }
-    const at = {lat: me[0], lng: me[1]};
-    if (dot) dot.setPosition(at); else dot = new google.maps.Marker({map, position: at, clickable: false, icon: {path: google.maps.SymbolPath.CIRCLE, scale: 8, fillColor: '#2446e8', fillOpacity: 1, strokeColor: '#fff', strokeWeight: 3}});
-    if (q) { el.querySelector('.gtop input').value = q; return search(q); }
-    if (!found.length && !refused) home();
-  }
-  function close() { el.hidden = true; wipe(); found = []; const i = el.querySelector('.gtop input'); if (i) i.value = ''; }
-  function wipe() { turn++; marks.forEach(m => m.setMap(null)); marks = []; if (line) line.setMap(null); line = null; }
-  function home() {
-    below(`<div class="filters">${KINDS.map(([k, n], i) => `<button class="chip" data-i="${i}">${n}</button>`).join('')}</div><div class="note">Colours on the roads are Google's live traffic. Tap a place on the map to see it.</div>`);
-    el.querySelectorAll('.gbelow .chip').forEach(b => b.onclick = () => search(KINDS[+b.dataset.i][2]));
-  }
-  const pin = (at, label, f) => { const m = new google.maps.Marker({map, position: at, label: label && {text: label, color: '#fff', fontWeight: '700'}}); if (f) m.addListener('click', f); marks.push(m); };
-
-  async function search(q) {
-    if (!map) return; wipe(); found = []; const mine = turn;
-    if (!take('search')) return below(note(SPENT));
-    below(note('Searching'));
-    try {
-      const {Place} = await google.maps.importLibrary('places'), c = map.getCenter();
-      const r = await Place.searchByText({textQuery: q, fields: ['id', 'displayName', 'formattedAddress', 'location', 'primaryTypeDisplayName'], locationBias: {center: {lat: c.lat(), lng: c.lng()}, radius: 15000}, maxResultCount: 12, language: 'en', region: 'pk'});
-      if (mine !== turn) return; found = r.places || [];
-    } catch (e) { if (mine === turn) below(note(why(e, 'search'))); return; }
-    list(true);
-  }
-  function list(fit) {
-    wipe(); if (!found.length) return below(note('Google found nothing here. Move the map or try other words.'));
-    const box = new google.maps.LatLngBounds(); found.forEach((p, i) => { box.extend(p.location); pin(p.location, String(i + 1), () => place(p)); });
-    below('<div class="group">' + found.map((p, i) => `<button class="row" data-i="${i}"><i class="disc" style="background-color:#d9343a"><b>${i + 1}</b></i><span class="t"><b>${esc(p.displayName || '')}</b><small>${esc([p.primaryTypeDisplayName, p.formattedAddress].filter(Boolean).join(' · '))}</small></span><span class="r">${fmtD(dist(me, [p.location.lat(), p.location.lng()]))}</span></button>`).join('') + '</div>');
-    el.querySelectorAll('.gbelow .row').forEach(b => b.onclick = () => place(found[+b.dataset.i]));
-    if (fit) map.fitBounds(box, 50);
-  }
-
-  async function place(p) {
-    wipe(); const mine = turn, at = p.location || p.at; pin(at, ''); map.panTo(at);
-    below(note('Asking Google')); let error = '';
-    if (take('place')) try {
-      const {Place} = await google.maps.importLibrary('places'), x = new Place({id: p.id});
-      await x.fetchFields({fields: ['displayName', 'formattedAddress', 'location', 'primaryTypeDisplayName', 'rating', 'userRatingCount', 'regularOpeningHours', 'nationalPhoneNumber', 'websiteURI']}); p = x;
-    } catch (e) { error = why(e, 'place'); } else error = SPENT;
-    if (mine !== turn) return;
-    if (!p.displayName) return below(note(error));
-    const fact = (icon, html) => `<div class="info">${ic(icon)}<div>${html}</div></div>`, week = p.regularOpeningHours && p.regularOpeningHours.weekdayDescriptions, web = /^https?:/.test(p.websiteURI || '') ? p.websiteURI : '';
-    below(`<div class="title"><h2>${esc(p.displayName)}</h2><div class="sub">${esc([p.primaryTypeDisplayName, fmtD(dist(me, [at.lat(), at.lng()])) + ' away'].filter(Boolean).join(' · '))}</div></div>
-      <div class="gdrive sub">Checking the traffic</div>
-      <div class="tiles"><button class="main" id="gGo">${ic('navigation-arrow')}Directions in Rasta</button><button id="gList">${ic(found.length ? 'list-bullets' : 'x')}${found.length ? 'All results' : 'Close'}</button></div>
-      <div class="group">${p.rating ? fact('star', `<b>${p.rating}</b> <span class="sub">${p.userRatingCount || 0} ratings on Google</span>`) : ''}${week ? fact('clock', esc(week[(new Date().getDay() + 6) % 7])) : ''}
-      ${p.nationalPhoneNumber ? fact('phone', `<a href="tel:${esc(p.nationalPhoneNumber.replace(/[^+\d]/g, ''))}">${esc(p.nationalPhoneNumber)}</a>`) : ''}${web ? fact('globe', `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(web.replace(/^https?:\/\/(www\.)?/, '').replace(/[/?].*$/, ''))}</a>`) : ''}${p.formattedAddress ? fact('map-pin', esc(p.formattedAddress)) : ''}</div>
-      ${error ? `<div class="note">${esc(error)}</div>` : ''}`);
-    $('gList').onclick = () => found.length ? list(true) : (wipe(), home()); $('gGo').onclick = () => go(p.displayName, at);
-    drive(at, mine);
-  }
-  async function drive(at, mine) {
-    const say = t => { const e = el.querySelector('.gdrive'); if (mine === turn && e) e.innerHTML = t; };
-    if (!take('route')) return say(esc(SPENT));
-    try {
-      const {Route} = await google.maps.importLibrary('routes');
-      const r = await Route.computeRoutes({origin: {lat: me[0], lng: me[1]}, destination: {lat: at.lat(), lng: at.lng()}, travelMode: 'DRIVING', routingPreference: 'TRAFFIC_AWARE', fields: ['path', 'viewport', 'durationMillis', 'staticDurationMillis', 'distanceMeters']});
-      if (mine !== turn) return; const x = r.routes && r.routes[0]; if (!x) return say('Google found no way there');
-      const late = Math.round((x.durationMillis - x.staticDurationMillis) / 60000);
-      line = new google.maps.Polyline({map, path: x.path, strokeColor: '#2446e8', strokeOpacity: .55, strokeWeight: 9, clickable: false}); if (x.viewport) map.fitBounds(x.viewport, 40);
-      say(`<b class="big">${fmtT(x.durationMillis / 1000)}</b> by car now · ${fmtD(x.distanceMeters)}${late >= 2 ? ` · <span class="closed">${fmtT(late * 60)} more than usual</span>` : ''}`);
-    } catch (e) { say(esc(why(e, 'route'))); }
-  }
-  // Rasta's own map must not show Google's data: look for the same place among Rasta's own, or else take the bare point
-  async function go(name, at) {
-    const p = [at.lat(), at.lng()], r = await API(`search?q=${encodeURIComponent(name)}&near=${p}`).catch(() => []);
-    const own = (Array.isArray(r) ? r : []).find(x => dist(p, [x.lat, x.lon]) < 300);
-    close(); directions(null, own || {name: 'Point on the map', lat: p[0], lon: p[1], cat: 'spot'});
-  }
-
-  const b = document.createElement('button'); b.id = 'googleBtn'; b.className = 'card round'; b.setAttribute('aria-label', 'Google\'s map with live traffic'); b.innerHTML = ic('globe'); b.onclick = () => open(); $('fabs').prepend(b);
-  if (LS.get('googleOpen', 0)) { localStorage.removeItem('googleOpen'); open(); }
-
-  // ------------------------------------------------------------------ the test on Rasta's own map
-  const on = () => !!(S.googleTest && key());
+  const on = () => !!(key() && S.google !== false);
   let told = 0;
   async function ask(what, url, mask, body) {
     if (!take(what)) throw Error('quota');
@@ -142,7 +29,7 @@ const Google = (() => {
     if (!r.ok) throw Error(`${r.status} ${j.error && j.error.status} ${j.error && j.error.message}`); return j;
   }
   // Rasta goes on without Google; say why, but not again and again
-  const failed = (e, what) => { const t = why(e, what); if (Date.now() - told > 600e3) { told = Date.now(); toast(t, 5000); } return null; };
+  const failed = (e, what) => { const t = why(e, what); if (t && Date.now() - told > 600e3) { told = Date.now(); toast(t, 5000); } return null; };
   const PLACES = 'https://places.googleapis.com/v1/places', FACTS = 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.primaryTypeDisplayName';
   const circle = ([la, lo], radius) => ({circle: {center: {latitude: la, longitude: lo}, radius}});
   const ours = a => (a.places || []).filter(p => p.location && p.displayName).map(p => ({name: p.displayName.text, lat: p.location.latitude, lon: p.location.longitude, cat: 'poi', gid: p.id, address: p.formattedAddress || '',
@@ -166,10 +53,10 @@ const Google = (() => {
   }
 
   // Google's places on the map around the middle of the screen, from close up; each spot is asked for once
-  const lyG = L.layerGroup().addTo(rastaMap), seen = new Set(); let aroundT = 0;
+  const lyG = L.layerGroup().addTo(map), seen = new Set(); let aroundT = 0;
   async function around() {
-    if (!on() || state !== 'explore' || rastaMap.getZoom() < 16) return;
-    const c = rastaMap.getCenter(), cell = `${Math.round(c.lat / .006)},${Math.round(c.lng / .007)}`; if (seen.has(cell)) return; seen.add(cell);
+    if (!on() || state !== 'explore' || map.getZoom() < 16) return;
+    const c = map.getCenter(), cell = `${Math.round(c.lat / .006)},${Math.round(c.lng / .007)}`; if (seen.has(cell)) return; seen.add(cell);
     const a = await ask('around', PLACES + ':searchNearby', FACTS, {maxResultCount: 20, languageCode: 'en', regionCode: 'PK', locationRestriction: circle([c.lat, c.lng], 450)}).then(ours).catch(e => (seen.delete(cell), failed(e, 'around')));
     if (on()) (a || []).forEach(p => { if (seen.has(p.gid)) return; seen.add(p.gid); L.circleMarker([p.lat, p.lon], {icon: p.k, radius: 8, color: '#fff', weight: 2, fillColor: '#30a46c', fillOpacity: 1}).bindTooltip(p.name).on('click', () => openPlace(p)).addTo(lyG); });
   }
@@ -214,10 +101,10 @@ const Google = (() => {
     if (!x || Nav.route !== r || !Nav.active) return;
     const t0 = Nav.due(s), old = Nav.due(Nav.total) - t0, k = x.s / Math.max(1, old);
     r.dues = r.dues.filter(([d]) => d < s).concat([[s, t0]], r.dues.filter(([d]) => d > s).map(([d, t]) => [d, t0 + (t - t0) * k])); r.eta_s = t0 + x.s;
-    if (x.traffic) { r.traffic = [[0, r.coords.slice(0, i + 1)]].concat(x.traffic); Nav.ribbon(); } Pace.near = Pace.far = 1; Nav.kept = null; Native.tell('times', {times: r.dues});
+    if (x.traffic) { r.traffic = [[0, r.coords.slice(0, i + 1)]].concat(x.traffic); Nav.traffic(); } Pace.near = Pace.far = 1; Nav.kept = null; Native.tell('times', {times: r.dues});
   }
   setInterval(() => { onTheWay(); }, 10000);
-  rastaMap.on('moveend', () => { clearTimeout(aroundT); aroundT = setTimeout(around, 700); });
-  const test = v => { S.googleTest = v; saveS(); if (!v) { lyG.clearLayers(); seen.clear(); } else around(); };
-  return {open, setKey, key, used, MOST, on, find, same, facts, plan, test};
+  map.on('moveend', () => { clearTimeout(aroundT); aroundT = setTimeout(around, 700); });
+  const refresh = () => { if (on()) around(); else { lyG.clearLayers(); seen.clear(); } };
+  return {key, setKey, used, MOST, on, find, same, facts, plan, refresh};
 })();

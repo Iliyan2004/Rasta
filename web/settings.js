@@ -19,8 +19,8 @@ function openSettings() {
       ${setRow('speaker-high', '#ff3b30', 'Voice', choice('voiceSel', {ur: 'اردو', en: 'English', off: 'Off'}, S.voice), '', 'label')}
       ${setRow('stack', '#5b6ad0', 'Small window over other apps', toggle('floatSel', S.window !== false), '', 'label')}</div>
     <h3>Look</h3><div class="seg" id="appearance">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" class="${k === look ? 'on' : ''}">${n}</button>`).join('')}</div>
-    <h3>Google</h3><div class="group"><label class="row set">${sq('globe', '#30a46c')}<span class="t">Key</span><input id="gKey" placeholder="Paste it here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="${Google.key() ? '••••' + esc(Google.key().slice(-4)) : ''}"></label>${setRow('stack', '#5b6ad0', 'Test on Rasta\'s map', toggle('gTest', S.googleTest), '', 'label')}</div>
-    <div class="note" style="margin:0 16px 8px">For Google's live traffic and places on their own map: the globe button. Your key stays on this iPhone. Rasta stops by itself before the free requests of a day run out. The test puts Google's places and route traffic on Rasta's own map. Google's terms forbid that, so it is for private testing only.</div>
+    <h3>Google</h3><div class="group"><label class="row set">${sq('globe', '#30a46c')}<span class="t">Key</span><input id="gKey" placeholder="Paste it here" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="${Google.key() ? '••••' + esc(Google.key().slice(-4)) : ''}"></label>${setRow('car-profile', '#f5820b', 'Google places and traffic', toggle('gOn', S.google !== false), '', 'label')}</div>
+    <div class="note" style="margin:0 16px 8px">Google's places join Rasta's search and map, and its live traffic times your route. Your key stays on this iPhone. Rasta stops by itself before the free requests of a day run out. For private testing only.</div>
     <h3>Learning</h3><div class="group">${setRow('heart', '#30a46c', 'Learn from my drives', toggle('shareData', S.share), '', 'label')}${setRow('play', '#8e8e93', 'Demo drive', toggle('simGps', S.sim), '', 'label')}
       <button class="row set plain" id="delData" style="color:var(--red)">Hold to forget everything</button></div>
     <div class="note" style="margin:0 16px 8px">What Rasta learns from your drives stays on this iPhone. A demo drive runs along the route without GPS, three times as fast.</div>`);
@@ -28,7 +28,7 @@ function openSettings() {
   on('proName', e => { S.name = e.value.trim(); saveS(); initial(); el.querySelector('.avatar').textContent = $('avatar').textContent; });
   on('dSaved', showLists); on('dTimeline', showTimeline); on('dPark', () => { if (LS.get('parking', null)) return showParking(); saveParking(me); closePanels(); showParking(); });
   on('vehSel', e => { S.vehicle = e.value; saveS(); }); on('voiceSel', e => { S.voice = e.value; saveS(); if (e.value !== 'off') speak(e.value === 'ur' ? 'دائیں مڑیں' : 'Turn right'); });
-  on('gTest', e => { Google.test(e.checked); if (e.checked && !Google.key()) toast('It starts once your key is in'); }); on('gKey', e => { const k = e.value.trim(); if (!k.includes('•')) Google.setKey(k); e.value = Google.key() ? '••••' + Google.key().slice(-4) : ''; }); $('gKey').onfocus = e => e.target.select();
+  on('gOn', e => { S.google = e.checked; saveS(); Google.refresh(); }); on('gKey', e => { const k = e.value.trim(); if (!k.includes('•')) Google.setKey(k); e.value = Google.key() ? '••••' + Google.key().slice(-4) : ''; }); $('gKey').onfocus = e => e.target.select();
   on('floatSel', e => { S.window = e.checked; saveS(); });
   on('shareData', e => { S.share = e.checked; saveS(); }); on('simGps', e => { S.sim = e.checked; saveS(); });
   on('myCarBtn', () => MyCar.open());

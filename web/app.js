@@ -265,9 +265,8 @@ function paint(st) {
   $('fabs').hidden = st === 'navigate';
   ['navTop', 'navBottom', 'navFabs', 'speed'].forEach(i => $(i).hidden = st !== 'navigate');
   if (st !== 'navigate') drawMe();
-  // traffic everywhere only while exploring: a route carries its own traffic colours
-  const tr = st === 'explore' && S.traffic; map.setLiveTraffic(tr);
-  if (tr) { lyTraffic.addTo(map); loadTraffic(); } else lyTraffic.remove();
+  // live traffic on every road at all times; Rasta's own guess of it only while exploring, because a route carries its own colours
+  map.setLiveTraffic(S.traffic); if (st === 'explore' && S.traffic) { lyTraffic.addTo(map); loadTraffic(); } else lyTraffic.remove();
 }
 // ---- sheets. Each stops at a few heights (parts of the screen); drag it anywhere, its own list scrolls once it is up
 function sheet(html, f = .52) {
@@ -339,18 +338,13 @@ function searchInto(input, box, onPick, extra = []) {
     const q = input.value.trim();
     if (input === $('q')) $('clearQ').hidden = !q;
     if (!q) { renderSug(box, extra(), onPick, false, 'Recent'); return; }
-    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) { renderSug(box, r.items, onPick, r.offline); if (Google.on()) more(r.items, q); else if (input === $('q') && Google.key()) askGoogle(box, q); } }, 120);   // drop replies for text the user has since changed
+    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) { renderSug(box, r.items, onPick, r.offline); if (Google.on()) more(r.items, q); } }, 120);   // drop replies for text the user has since changed
   });
   input.addEventListener('keydown', async e => {
     if (e.key === 'Enter') { const r = await searchAPI(input.value, `&submit=1&near=${me}`); if (r.items.length) { box.hidden = true; onPick(r.items[0]); } else toast(`Nothing found for "${input.value.trim()}"`); }
     if (e.key === 'Escape') box.hidden = true;
   });
   input.addEventListener('focus', () => { if (input !== $('q')) input.select(); renderSug(box, input.value.trim() && input !== $('q') ? recents() : extra(), onPick, false, 'Recent'); });
-}
-// one more row under the results: the same words on Google's map
-function askGoogle(box, q) {
-  box.insertAdjacentHTML('beforeend', `<div class="group"><button class="row"><i class="disc" style="background-color:#30a46c">${ic('globe')}</i><span class="t"><b>Search Google</b><small>${esc(q)}</small></span></button></div>`);
-  box.lastElementChild.firstElementChild.onclick = () => { box.hidden = true; $('cancelQ').click(); Google.open(q); };
 }
 const recents = () => LS.get('recents', []);
 function addRecent(p) { if (p.gid) return;      // Google's places must not be kept
@@ -708,12 +702,9 @@ const Nav = {
     Motion.cb = null; Motion.cbv = 0;
     lyRoute.clearLayers();
     // the whole way as a line on the ground; the next kilometres get the 3D strip on top (paint)
-    const way = []; for (let s = 0; s < this.total; s += 6) { const p = this.lanePoint(s); way.push([p[0], p[1], this.zAt(s)]); }
+    const way = this.way = []; this.wayLines = []; for (let s = 0; s < this.total; s += 6) { const p = this.lanePoint(s); way.push([p[0], p[1], this.zAt(s)]); }
     { const p = this.lanePoint(this.total); way.push([p[0], p[1], this.zAt(this.total)]); }
-    let run = [];
-    const flushRun = () => { if (run.length > 1) { L.polyline(run, {color: '#fff', weight: 2.9, opacity: .95}).addTo(lyRoute); L.polyline(run, {color: tint().route, weight: 2.4}).addTo(lyRoute); } run = []; };
-    way.forEach(p => { if (p[2] > .3) { if (run.length) { run.push([p[0], p[1]]); flushRun(); } } else run.push([p[0], p[1]]); }); flushRun();
-    this.painted = null; this.paint(); this.ribbon();
+    this.traffic();
     // callouts where the road level changes
     (r.levels || []).forEach(ev => { const p = this.pointAt(Math.max(0, ev.s - 20));
       const t = ev.kind === 'flyover' ? ['up', 'GO UP', 'Flyover'] : ev.kind === 'underpass' ? ['down', 'GO BELOW', 'Underpass'] : ['ground', 'STAY', 'Ground level'];
@@ -741,6 +732,20 @@ const Nav = {
       $('doneBtn').onclick = () => sheet(''), $('parkBtn').onclick = () => saveParking(me);
   },
   // the detailed 3D strip and exact heights, from 1 km behind to 7 km ahead (a whole intercity route would be far too much): done again every 3 km
+  // the traffic on the way ahead: on the line, on the 3D strip and in the ribbon; again when newer traffic arrives
+  traffic() {
+    let at = 0; const T = (this.route.traffic || []).map(([lv, c]) => { let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); at += m; return [lv, at - m, at]; }), f = this.total / (at || 1);
+    this.jams = T.filter(([lv]) => lv).map(([lv, a, b]) => [lv, a * f, b * f]);
+    this.wayLines.forEach(l => l.remove()); this.wayLines = [];
+    const line = (p, color, weight) => { if (p.length > 1) this.wayLines.push(L.polyline(p, {color, weight, opacity: .97}).addTo(lyRoute)); }, runs = [];
+    let run = null, last = null; const end = () => { if (run) runs.push(run); run = null; };
+    this.way.forEach((p, i) => { const q = [p[0], p[1]], up = p[2] > .3, lv = this.jam(i * 6);      // on a flyover the 3D strip shows the way
+      if (up) { if (run) run.p.push(q); end(); } else { if (!run || run.lv !== lv) { if (run) run.p.push(q); end(); run = {lv, p: last ? [last, q] : [q]}; } else run.p.push(q); }
+      last = up ? null : q; }); end();
+    runs.forEach(r => line(r.p, '#fff', 2.9)); runs.forEach(r => line(r.p, r.lv ? TRAFFIC_C[r.lv] : tint().route, 2.4));
+    this.painted = null; this.paint(); this.ribbon();
+  },
+  jam(s) { const j = this.jams.find(([, a, b]) => s >= a && s < b); return j ? j[0] : 0; },
   paint() {
     const s0 = this.cur(); if (this.painted != null && Math.abs(s0 - this.painted) < 3000 || typeof Mesh3D === 'undefined') return;
     const r = this.route, A = Math.floor(Math.max(0, s0 - 1000) / 3) * 3, B = Math.min(this.total, s0 + 7000), n0 = Math.floor(A / 1.5), n1 = Math.min(this.zs.length, Math.ceil(B / 1.5)); this.painted = s0;
@@ -751,16 +756,15 @@ const Nav = {
     sync(); Mesh3D.onStructs = [sync];
     // coloured by level (ground, flyover, underpass) with chevrons. Only the lane to be in is shown, never the others that would do too
     const lvl = z => z > .3 ? 'up' : z < -.3 ? 'down' : 'ground', LC = {ground: tint().route, up: tint().up, down: tint().down}, strips = []; let cur = null;
-    for (let s = A; s <= B; s += 3) { const q = this.lanePoint(s), z = this.zAt(s), p = [q[0], q[1], z], k = lvl(z);
-      if (!cur || cur.k !== k) { if (cur) cur.pts.push(p); cur = {k, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p], col: LC[k], half: 1.2, chev: k !== 'ground'}; strips.push(cur); }
+    for (let s = A; s <= B; s += 3) { const q = this.lanePoint(s), z = this.zAt(s), p = [q[0], q[1], z], l = lvl(z), j = this.jam(s), k = l + j;
+      if (!cur || cur.k !== k) { if (cur) cur.pts.push(p); cur = {k, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p], col: j ? TRAFFIC_C[j] : LC[l], half: 1.2, chev: l !== 'ground'}; strips.push(cur); }
       else cur.pts.push(p); }
     Mesh3D.setNav(strips);
   },
   // the whole trip as one line above the arrival time: where it is slow, what is done, where you are
   ribbon() {
     $('etaBtn').firstElementChild.className = 'main ' + trafficClass(this.route);
-    let at = 0; const T = (this.route.traffic || []).map(([lv, c]) => { let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); at += m; return [lv, at - m, at]; });
-    $('ribbon').innerHTML = T.filter(([lv]) => lv).map(([lv, a, b]) => `<i class="j${lv}" style="left:${a / at * 100}%;width:${Math.max(.8, (b - a) / at * 100)}%"></i>`).join('') + '<u></u><b></b>';
+    $('ribbon').innerHTML = this.jams.map(([lv, a, b]) => `<i class="j${lv}" style="left:${a / this.total * 100}%;width:${Math.max(.8, (b - a) / this.total * 100)}%"></i>`).join('') + '<u></u><b></b>';
   },
   // position helpers on the route polyline (distance s in metres from the start)
   pointAt(s) { const c = this.route.coords, cu = this.cum; let lo = 0, hi = cu.length - 1;
