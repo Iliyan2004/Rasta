@@ -18,6 +18,12 @@ final class Guide {
     private let turns: [Turn]
     private let times: [(at: Double, s: Double)]        // when each step is reached, in seconds from the start
     private let to: String
+    /// How fast you are against what the route expects, as in Pace in web/app.js: for the next 4 km, and for the rest.
+    private(set) var pace: (near: Double, far: Double) = (1, 1)
+    private(set) var moved = false
+    private var last: Date?
+    private var kept: Double?
+    private var still = 0.0
     /// A demo drive has no positions: the page says how far it is, and behind other apps it goes on at the expected speed.
     let demo: Bool
     private(set) var metres = 0.0                       // from the start
@@ -40,6 +46,7 @@ final class Guide {
         }
         times = (route["times"] as? [[Double]] ?? []).filter { $0.count == 2 }.map { (at: $0[0], s: $0[1]) }
         to = route["to"] as? String ?? ""
+        if let p = route["pace"] as? [Double], p.count == 2 { set(pace: p) }
         demo = route["demo"] as? Bool ?? false
         lost = (route["lost"] as? [String: Any]).flatMap(Guide.say)
     }
@@ -58,7 +65,10 @@ final class Guide {
     /// The next position; returns what should be said now, if anything.
     func move(to fix: CLLocation) -> Say? {
         guard fix.horizontalAccuracy < 60 else { return nil }
-        return move(lat: fix.coordinate.latitude, lon: fix.coordinate.longitude)
+        let say = move(lat: fix.coordinate.latitude, lon: fix.coordinate.longitude)
+        if let last, fix.speed >= 0 { feed(speed: fix.speed, seconds: fix.timestamp.timeIntervalSince(last)) }
+        last = fix.timestamp
+        return say
     }
 
     func move(lat: Double, lon: Double) -> Say? {
@@ -92,6 +102,35 @@ final class Guide {
         return due.say
     }
 
+    func set(pace p: [Double]) {
+        pace = (near: p[0], far: p[1])
+        moved = moved || p != [1, 1]
+    }
+
+    func feed(speed: Double, seconds: Double) {
+        let end = along.last ?? 0, a = max(0, min(metres, end) - 150), b = min(end, metres + 150)
+        let expected = min(45, (b - a) / max(1, time(at: b) - time(at: a))), r = min(2.5, speed / max(1, expected))
+        if speed > min(2, expected / 2) { moved = true }
+        guard moved, seconds > 0 else { return }            // not on the way yet
+        still = speed < min(1.5, expected / 4) ? still + min(seconds, 5) : 0
+        func step(_ was: Double, _ tau: Double) -> Double { was + (r - was) * (1 - exp(-min(seconds, 5) / tau)) }
+        pace = (near: min(1.8, max(0.35, step(pace.near, still > 90 ? 60 : still > 0 ? 300 : 45))), far: min(1.6, max(0.5, step(pace.far, 600))))
+    }
+
+    /// Seconds to the end; the arrival time stays put until it is 20 s out, as in Nav.remaining() in web/app.js.
+    private var left: Double {
+        let now = Date().timeIntervalSince1970, raw = atPace
+        if demo { return raw }
+        if abs(now + raw - (kept ?? 0)) > min(20, raw / 6) { kept = now + raw }
+        return max(0, (kept ?? 0) - now)
+    }
+
+    /// Seconds to the end at your pace.
+    private var atPace: Double {
+        let end = times.last?.s ?? 0, here = time(at: metres), soon = time(at: metres + 4000)
+        return max(0, soon - here) / pace.near + max(0, end - soon) / pace.far
+    }
+
     private func time(at m: Double) -> Double {
         guard let i = times.indices.dropFirst().first(where: { m <= times[$0].at }) else { return times.last?.s ?? 0 }
         let a = times[i - 1], b = times[i]
@@ -102,7 +141,7 @@ final class Guide {
     var ride: Ride {
         let end = along.last ?? 0, i = turns.firstIndex { $0.at > metres }
         let turn = i.map { turns[$0] } ?? Turn(at: end, kind: "arrive", road: "Destination")
-        let ahead = max(0, turn.at - metres), left = max(0, (times.last?.s ?? 0) - time(at: metres))
+        let ahead = max(0, turn.at - metres), left = self.left
         var ride = Ride()
         ride.kind = turn.kind
         let step = ahead < 1000 ? 10.0 : ahead < 10_000 ? 100 : 1000

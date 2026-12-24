@@ -25,6 +25,7 @@ know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the s
 | File | What |
 |---|---|
 | `App/` | the iPhone side in Swift: start-up, location, voice, sharing, reminders, and guidance while another app is in front |
+| `Card/` | the card on the lock screen during a drive |
 | `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone |
 | `engine/` | the engine in Python. `main.py` starts it, `server.py` answers the screens, `world.py` loads the streets you need, `core.py` has the travel-time model and routes |
 | `rust/cch/` | the fast router; built copies for iPhone and simulator are in `libraries/Router.xcframework` |

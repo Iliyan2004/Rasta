@@ -16,7 +16,7 @@ final class Bridge: NSObject, ObservableObject {
             if let guide { show.update(guide.ride, front: front, now: true) }
             guard front else { return }
             show.fold()
-            if let guide, guide.demo { page?.evaluateJavaScript("Nav.simTo && Nav.simTo(\(guide.metres))") }
+            if let guide { page?.evaluateJavaScript(guide.demo ? "Nav.simTo && Nav.simTo(\(guide.metres))" : "Object.assign(Pace, {near: \(guide.pace.near), far: \(guide.pace.far), moved: \(guide.moved)})") }
             if let fix = lastFix { send(fix) }
         }
     }
@@ -117,7 +117,7 @@ extension Bridge: WKScriptMessageHandler {
         switch what {
         case "locate": locate()
         case "drive": drive(m["route"] as? [String: Any])
-        case "at": if front, let guide, guide.demo, let s = m["s"] as? Double { guide.reach(s); show.update(guide.ride, front: true) }
+        case "at": if front, let guide, guide.demo, let s = m["s"] as? Double { if let p = m["pace"] as? [Double], p.count == 2 { guide.set(pace: p) }; guide.reach(s); show.update(guide.ride, front: true) }
         case "speak": if front, let text = m["text"] as? String { voice.say(text, in: m["lang"] as? String ?? "en-GB") }
         case "share": share(m)
         case "remind": remind(m)

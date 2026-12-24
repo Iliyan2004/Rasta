@@ -666,6 +666,18 @@ function speedProfile(nav) {
 }
 
 // ------------------------------------------------------------------ navigation engine (client side)
+// How fast you are against what the route expects (1 = as expected): `near` follows the last minute and counts for the next 4 km,
+// `far` the last ten minutes and counts for the rest. The first 90 seconds of standing still weigh little: red lights are part of the expected time.
+// The same sums are in App/Guide.swift, for the lock screen.
+const Pace = {near: 1, far: 1, moved: false, still: 0,
+  reset() { this.near = this.far = 1; this.moved = false; this.still = 0; },
+  feed(v, expected, dt) {
+    if (v > Math.min(2, expected / 2)) this.moved = true; if (!this.moved || !(dt > 0)) return;            // not on the way yet
+    this.still = v < Math.min(1.5, expected / 4) ? this.still + Math.min(dt, 5) : 0;
+    const r = Math.min(2.5, v / Math.max(1, expected)), to = (was, tau) => was + (r - was) * (1 - Math.exp(-Math.min(dt, 5) / tau));
+    this.near = Math.min(1.8, Math.max(.35, to(this.near, this.still > 90 ? 60 : this.still ? 300 : 45))); this.far = Math.min(1.6, Math.max(.5, to(this.far, 600)));
+  },
+  left(first, rest) { return first / this.near + rest / this.far; }};
 const Nav = {
   active: false, route: null, cum: [], idx: 0, s: 0, off: 0, said: {}, t0: 0, follow: true, muted: false, probe: [], lastReroute: 0, simT: null,
   start(r) {
@@ -780,6 +792,7 @@ const Nav = {
     // speed along the route: GPS Doppler speed when available, else from successive fixes (smoothed)
     let v = gpsSpeed != null && gpsSpeed >= 0 ? gpsSpeed : this.fix ? Math.max(0, (s - this.fix.s) / Math.max(.2, (now - this.fix.t) / 1000)) : 0;
     if (this.fix && gpsSpeed == null) v = this.fix.v * .4 + v * .6;
+    if (this.fix) Pace.feed(v / (this.simulating ? 3 : 1), this.expected(s), (now - this.fix.t) / 1000 * (this.simulating ? 3 : 1));
     this.fix = {s, t: now, v: Math.min(v, 45)}; meSpeed = this.fix.v * 3.6 / (this.simulating ? 3 : 1);   // sim runs at 3x
     this.idx = bi; this.s = s; this.offDist = best;
     if (S.share && !this.simulating) { this.probe.push([p[0], p[1], ts]); if (this.probe.length >= 20) this.flush(false); }
@@ -805,11 +818,18 @@ const Nav = {
   heading() { return meSpeed < 8 ? null : (this.simulating ? this.rawHdg : meHeading + 360) % 360; },
   cur() { return this.sd != null ? this.sd : this.s; },
   step() { const st = this.route.steps, s = this.cur(); let k = 0; for (let i = 0; i < st.length; i++) if ((st[i].d || 0) <= s + 8) k = i; return k; },
-  remaining() {   // time remaining via (d, t) interpolation of steps
-    const st = this.route.steps.filter(s => s.d != null), E = this.route.eta_s;
-    const pts = st.map(s => [s.d, s.t]).concat([[this.total, E]]);
-    const s = this.cur(); for (let i = 0; i < pts.length - 1; i++) if (s <= pts[i + 1][0]) { const f = (s - pts[i][0]) / Math.max(1, pts[i + 1][0] - pts[i][0]); return Math.max(0, E - (pts[i][1] + f * (pts[i + 1][1] - pts[i][1]))); }
-    return 0;
+  remaining() {   // the arrival time stays put until it is 20 s out, so that the minutes don't flicker
+    const raw = this.left(), now = Date.now() / 1000, k = this.kept; if (this.simulating) return raw;
+    if (!k || k.route !== this.route || Math.abs(now + raw - k.at) > Math.min(20, raw / 6)) this.kept = {route: this.route, at: now + raw};
+    return Math.max(0, this.kept.at - now);
+  },
+  left() { const s = this.cur(), a = this.due(s), b = this.due(Math.min(this.total, s + 4000)), end = this.due(this.total); return Pace.left(Math.max(0, b - a), Math.max(0, end - b)); },
+  // the speed the route expects here, m/s
+  expected(s) { const a = Math.max(0, Math.min(s, this.total) - 150), b = Math.min(this.total, s + 150); return Math.min(45, (b - a) / Math.max(1, this.due(b) - this.due(a))); },
+  due(s) {        // seconds from the start to here at the expected speed, between the (d, t) of the steps
+    const E = this.route.eta_s, P = this.route.dues = this.route.dues || this.route.steps.filter(x => x.d != null && x.t != null).map(x => [x.d, Math.min(x.t, E)]).concat([[this.total, E]]);
+    for (let i = 0; i < P.length - 1; i++) if (s <= P[i + 1][0]) return P[i][1] + Math.max(0, s - P[i][0]) / Math.max(1, P[i + 1][0] - P[i][0]) * (P[i + 1][1] - P[i][1]);
+    return E;
   },
   ui() {
     this.paint();
@@ -877,9 +897,9 @@ const Nav = {
   script() {
     const L_ = lang(), v = t => Native.voice(t, L_), st = this.route.steps, end = s => s.kind === 'arrive' || /^Arrive/.test(s.text || '');
     // for the lock screen and the small window (App/RideShow.swift): the turns, and when each step is reached
-    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, window: S.window !== false,
+    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, pace: [Pace.near, Pace.far], window: S.window !== false,
       turns: st.slice(1).map(s => ({at: s.d ?? this.total, kind: end(s) ? 'arrive' : ICON[s.kind] && s.kind !== 'start' ? s.kind : 'straight', road: stepLabel(s)})),
-      times: st.filter(s => s.d != null && s.t != null).map(s => [s.d, s.t]).concat([[this.total, this.route.eta_s]])};
+      times: (this.due(0), this.route.dues)};
     if (S.voice === 'off') return base;
     const says = st.slice(1).flatMap((n, k) => {      // each turn 100 m ahead (not before the previous one is made), and 400 m ahead on a longer stretch
       const gap = n.d - st[k].d, near = Object.assign({at: Math.max(n.d - 100, st[k].d + 10), end: n.d, key: k + ':100'}, v(phrase(n)));
@@ -896,7 +916,7 @@ const Nav = {
     this.simulating = true; const TICK = .25;
     let s = this.s, n = 0; this.simTo = at => { if (this.active && this.simulating) s = Math.max(s, at); };      // it went on behind another app
     this.simT = setInterval(() => {
-      if (!this.active) return clearInterval(this.simT); if (n++ % 4 === 0) Native.tell('at', {s});
+      if (!this.active) return clearInterval(this.simT); if (n++ % 4 === 0) Native.tell('at', {s, pace: [Pace.near, Pace.far]});
       // speed from the curvature profile: eases down into every bend and back up out of it, like a real driver
       const vv = this.simSpeed(s);
       s += vv * TICK; const c = this.route.coords; let i = 0; while (i < this.cum.length - 2 && this.cum[i + 1] < s) i++;
@@ -925,6 +945,7 @@ async function startNav() {
   if (!routes.length || mode === 'transit') return toast('Follow the steps above: turn-by-turn works for driving, riding, walking and cycling');
   const chosen = routes[sel]; $('sheet').hidden = true;
   map.setDriveLabels(true); Style.setDrive(map.ml, true);
+  Pace.reset();
   // start at once on the route already on screen; the engine is told in the background, so that it can learn from the trip
   Nav.start(Object.assign({}, chosen)); const use = Nav.route;
   API('route?' + routeQuery(mode, false)).then(r => { if (r && r.trip_id && Nav.route === use) use.trip_id = r.trip_id; }).catch(() => {});

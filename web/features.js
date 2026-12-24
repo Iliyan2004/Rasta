@@ -323,7 +323,7 @@ setInterval(() => Hazard.tick(), 1000);
 // every 2 minutes the rest of this route is compared with the best route right now; the driver decides, nothing switches by itself
 const Faster = {t: 0,
   async check() {
-    const r = Nav.route; if (!Nav.active || !r || !r.edges || r.via || r._parked || Nav.finalTo || Nav.remaining() < 240) return;
+    const r = Nav.route; if (!Nav.active || !r || !r.edges || r.via || r._parked || Nav.finalTo || Nav.due(Nav.total) - Nav.due(Nav.cur()) < 240) return;
     const b = await POST('better', {o: me, d: [to.lat, to.lon], edges: r.edges, end: r.ends[1], heading: Nav.heading(), vehicle: MODES[mode].veh(), driver: S.driver, avoid: S.avoid.join(',')}).catch(() => null);
     if (b && b.saves_s && Nav.active && Nav.route === r) this.offer(b);
   },
