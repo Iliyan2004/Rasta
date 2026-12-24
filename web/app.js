@@ -521,7 +521,7 @@ const Jam = {
     return T.filter(([lv]) => lv).map(([lv, a, b]) => [lv, a * f, b * f]);
   },
   fade: total => Math.max(100, Math.min(900, total * .05)),
-  at(jams, s, fade) { let v = 0; for (const [lv, a, b] of jams) { const d = s < a ? a - s : s > b ? s - b : 0; if (d < fade) v = Math.max(v, lv * (1 - d / fade)); } return Math.round(v * 8) / 8; },
+  at(jams, s, fade) { let v = 0; for (const [lv, a, b] of jams) { const d = s < a ? a - s : s > b ? s - b : 0; if (d < fade) v = Math.max(v, lv * (1 - d / fade)); } return Math.round(v * 5) / 5; },
   colour(v, free) {
     const S_ = [[0, free], [.35, '#1fa87a'], [.7, '#e3c52f'], [1, TRAFFIC_C[1]], [2, TRAFFIC_C[2]], [3, TRAFFIC_C[3]]], i = Math.max(1, S_.findIndex(([x]) => x >= v)), [a, p] = S_[i - 1], [b, q] = S_[i], f = (v - a) / (b - a);
     const n = (h, k) => parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16); return '#' + [0, 1, 2].map(k => Math.round(n(p, k) + (n(q, k) - n(p, k)) * f).toString(16).padStart(2, '0')).join('');
@@ -529,7 +529,7 @@ const Jam = {
   // a line cut into pieces of one colour each
   pieces(c, jams, total, free) {
     if (!jams.length) return [[free, c]];
-    const fade = Jam.fade(total), step = fade / 8, out = []; let s = 0, v = Jam.at(jams, 0, fade), p = [c[0]];
+    const fade = Jam.fade(total), step = fade / 5, out = []; let s = 0, v = Jam.at(jams, 0, fade), p = [c[0]];
     for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], L_ = dist(a, b), n = Math.max(1, Math.ceil(L_ / step));
       for (let k = 1; k <= n; k++) { const q = k === n ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], w = Jam.at(jams, s + L_ * k / n, fade); p.push(q); if (w !== v) { out.push([Jam.colour(v, free), p]); p = [q]; v = w; } }
       s += L_; }
@@ -763,7 +763,8 @@ const Nav = {
     this.way.forEach((p, i) => { const q = [p[0], p[1]], up = p[2] > .3, lv = this.jam(i * 6);      // on a flyover the 3D strip shows the way
       if (up) { if (run) run.p.push(q); end(); } else { if (!run || run.lv !== lv) { if (run) run.p.push(q); end(); run = {lv, p: last ? [last, q] : [q]}; } else run.p.push(q); }
       last = up ? null : q; }); end();
-    runs.forEach(r => line(r.p, '#fff', 2.9)); runs.forEach(r => line(r.p, Jam.colour(r.lv, tint().route), 2.4));
+    const edge = []; runs.forEach(r => { const e = edge[edge.length - 1], q = e && e[e.length - 1]; if (q && r.p[1] && String(q) === String(r.p[1])) e.push(...r.p.slice(2)); else edge.push(r.p.slice()); });      // the white edge needs no colours: whole lines
+    edge.forEach(p => line(p, '#fff', 2.9)); runs.forEach(r => line(r.p, Jam.colour(r.lv, tint().route), 2.4));
     this.painted = null; this.paint(); this.ribbon();
   },
   jam(s) { return this.jams.length ? Jam.at(this.jams, s, Jam.fade(this.total)) : 0; },
