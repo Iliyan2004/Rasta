@@ -400,6 +400,7 @@ function openNow(oh) {   // handles "24/7" and "Mo-Su 09:00-22:00; Fr 14:00-22:0
 }
 async function placeDetails(p) {
   const d = await API(`place?at=${p.lat},${p.lon}&name=${encodeURIComponent(p.name)}`); if (place !== p) return;
+  if (p.gid) d.tags = {'addr:street': p.address};      // Rasta's own facts belong to its nearest place, which may be another one
   const t = d.tags, oh = openNow(t.opening_hours), ph = t.phone || t['contact:phone'], web = t.website || t['contact:website'];
   const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(', ');
   const line = (icon, html) => `<div class="info">${ic(icon)}<div>${html}</div></div>`, box = $('pInfo');
