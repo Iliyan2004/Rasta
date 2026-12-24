@@ -305,7 +305,7 @@ function renderSug(box, items, onPick, offline = false, title = '') {
   sugItems = items; const note = t => `<div class="empty">${t}</div>`;
   box.innerHTML = (title ? `<h3>${title}</h3>` : offline && items.length ? note('Search is not answering. These are your own places.') : '') + (items.length ? '<div class="group">' + items.map((it, i) =>
     rowHTML(i, it.me ? 'recent' : it.k || Icons.kind(it.cat === 'place' ? it.sub || 'city' : it.cat === 'poi' ? it.sub : it.cat, it.name), it.name, esc([it.sub, it.address && it.address.slice(0, 60)].filter(Boolean).join(' · ')),
-      it.dist_km != null ? `<span class="r">${it.dist_km < 10 ? it.dist_km : Math.round(it.dist_km)} km</span>` : '')).join('') + '</div>' : title ? '' : note('Nothing found. Try another spelling, or add the city.'));
+      it.gid ? '<span class="r">Google</span>' : it.dist_km != null ? `<span class="r">${it.dist_km < 10 ? it.dist_km : Math.round(it.dist_km)} km</span>` : '')).join('') + '</div>' : title ? '' : note('Nothing found. Try another spelling, or add the city.'));
   box.hidden = false;
   box.querySelectorAll('.row').forEach(el => el.onclick = () => { box.hidden = true; onPick(items[+el.dataset.i]); });
 }
@@ -330,12 +330,16 @@ async function searchAPI(q, extra = '') {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 function searchInto(input, box, onPick, extra = []) {
+  let wait = null;      // Google's places join Rasta's own once the typing has stopped: every question counts
+  const more = (own, q) => { clearTimeout(wait); if (q.length < 3 || pointIn(q)) return; wait = setTimeout(async () => {
+    if (input.value.trim() !== q || box.hidden) return; const c = map.getCenter(), g = await Google.find(q, [c.lat, c.lng]);
+    if (g && g.length && input.value.trim() === q && !box.hidden) renderSug(box, own.slice(0, 4).concat(g.filter(x => !own.slice(0, 4).some(y => Google.same(x, y)))), onPick); }, 700); };
   input.addEventListener('input', () => {
     clearTimeout(sugTimer);
     const q = input.value.trim();
     if (input === $('q')) $('clearQ').hidden = !q;
     if (!q) { renderSug(box, extra(), onPick, false, 'Recent'); return; }
-    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) { renderSug(box, r.items, onPick, r.offline); if (input === $('q') && Google.key()) askGoogle(box, q); } }, 120);   // drop replies for text the user has since changed
+    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) { renderSug(box, r.items, onPick, r.offline); if (Google.on()) more(r.items, q); else if (input === $('q') && Google.key()) askGoogle(box, q); } }, 120);   // drop replies for text the user has since changed
   });
   input.addEventListener('keydown', async e => {
     if (e.key === 'Enter') { const r = await searchAPI(input.value, `&submit=1&near=${me}`); if (r.items.length) { box.hidden = true; onPick(r.items[0]); } else toast(`Nothing found for "${input.value.trim()}"`); }
@@ -349,7 +353,8 @@ function askGoogle(box, q) {
   box.lastElementChild.firstElementChild.onclick = () => { box.hidden = true; $('cancelQ').click(); Google.open(q); };
 }
 const recents = () => LS.get('recents', []);
-function addRecent(p) { const r = LS.get('recents', []).filter(x => x.name !== p.name); r.unshift({name: p.name, lat: p.lat, lon: p.lon, cat: p.cat || 'place', sub: p.sub || ''}); LS.set('recents', r.slice(0, 12)); }
+function addRecent(p) { if (p.gid) return;      // Google's places must not be kept
+  const r = LS.get('recents', []).filter(x => x.name !== p.name); r.unshift({name: p.name, lat: p.lat, lon: p.lon, cat: p.cat || 'place', sub: p.sub || ''}); LS.set('recents', r.slice(0, 12)); }
 searchInto($('q'), $('suggest'), p => openPlace(p), recents);
 $('clearQ').onclick = () => { $('q').value = ''; $('q').focus(); $('q').dispatchEvent(new Event('input')); };
 
@@ -411,6 +416,7 @@ async function placeDetails(p) {
     <div class="form" id="rvForm" hidden><textarea id="rvText" rows="2" placeholder="A note to yourself"></textarea><button class="btn primary" id="rvPost">Save</button></div>
     ${d.reviews.map(r => `<div class="rv"><span class="stars">${stars(r.stars)}</span> <span class="sub">${new Date(r.ts * 1000).toLocaleDateString()}</span>${r.text ? `<div>${esc(r.text)}</div>` : ''}</div>`).join('')}</div></div>`;
   placeExtras(p, d);
+  if (Google.on() && (p.gid || p.cat === 'poi')) Google.facts(p, box, () => place === p && !!$('pFacts'));
   let mine = 0;
   box.querySelectorAll('#rate button').forEach(el => el.onclick = () => { mine = +el.dataset.s; $('rvForm').hidden = false;
     box.querySelectorAll('#rate button').forEach(x => x.classList.toggle('on', +x.dataset.s <= mine)); });
@@ -490,9 +496,10 @@ async function computeRoutes() {
   if (!r || r.error) return sheet(`<div class="empty"><b>No route found</b><br>${r && r.error !== 'no route' ? esc(r.error) : 'No road that this vehicle may use connects these two places.'}</div>`);
   if (r.mode === 'transit' || (r.mode === 'walk' && MODES[mode].mode === 'transit')) return showTransit(r);
   routes = [r]; sel = 0; drawRoutes(); listRoutes();
+  const google = () => { const list = routes; Google.plan(list).then(ok => { if (ok && state === 'directions' && mine === computeRoutes.n && routes === list && !$('extra').innerHTML) { drawRoutes(); listRoutes(); } }); }; google();
   API('route?' + q).then(x => {        // the best route is on the screen; now the other ways
     if (state !== 'directions' || mine !== computeRoutes.n || !x || !(x.alternatives || []).length || sel || $('extra').innerHTML) return;
-    routes = [x].concat(x.alternatives); drawRoutes(); listRoutes(); }).catch(() => {});
+    routes = [x].concat(x.alternatives); drawRoutes(); listRoutes(); google(); }).catch(() => {});
 }
 function roadLengths(r) {   // metres driven on each named road
   const m = {};
@@ -833,7 +840,11 @@ const Nav = {
   // the speed the route expects here, m/s
   expected(s) { const a = Math.max(0, Math.min(s, this.total) - 150), b = Math.min(this.total, s + 150); return Math.min(45, (b - a) / Math.max(1, this.due(b) - this.due(a))); },
   due(s) {        // seconds from the start to here at the expected speed, between the (d, t) of the steps
-    const E = this.route.eta_s, P = this.route.dues = this.route.dues || this.route.steps.filter(x => x.d != null && x.t != null).map(x => [x.d, Math.min(x.t, E)]).concat([[this.total, E]]);
+    const E = this.route.eta_s; let P = this.route.dues;
+    if (!P) {      // live traffic changed the whole time, not the times of the steps: they get the same share
+      const st = this.route.steps.filter(x => x.d != null && x.t != null), z = st[st.length - 1], k = z && z.t > 0 && z.d > this.total - 60 ? E / z.t : 1;
+      P = this.route.dues = st.map(x => [x.d, Math.min(x.t * k, E)]).concat([[this.total, E]]);
+    }
     for (let i = 0; i < P.length - 1; i++) if (s <= P[i + 1][0]) return P[i][1] + Math.max(0, s - P[i][0]) / Math.max(1, P[i + 1][0] - P[i][0]) * (P[i + 1][1] - P[i][1]);
     return E;
   },
