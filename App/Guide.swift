@@ -16,7 +16,7 @@ final class Guide {
 
     private struct Turn { let at: Double, kind, road: String }
     private let turns: [Turn]
-    private let times: [(at: Double, s: Double)]        // when each step is reached, in seconds from the start
+    private var times: [(at: Double, s: Double)]        // when each step is reached, in seconds from the start
     private let to: String
     /// How fast you are against what the route expects, as in Pace in web/app.js: for the next 4 km, and for the rest.
     private(set) var pace: (near: Double, far: Double) = (1, 1)
@@ -44,7 +44,7 @@ final class Guide {
             guard let at = t["at"] as? Double, let kind = t["kind"] as? String, let road = t["road"] as? String else { return nil }
             return Turn(at: at, kind: kind, road: road)
         }
-        times = (route["times"] as? [[Double]] ?? []).filter { $0.count == 2 }.map { (at: $0[0], s: $0[1]) }
+        times = Guide.pairs(route["times"])
         to = route["to"] as? String ?? ""
         demo = route["demo"] as? Bool ?? false
         lost = (route["lost"] as? [String: Any]).flatMap(Guide.say)
@@ -100,6 +100,19 @@ final class Guide {
         guard let due = prompts.last(where: { $0.from <= at && at < $0.to && !done.contains($0.key) }) else { return nil }
         for p in prompts where p.from <= at { done.insert(p.key) }
         return due.say
+    }
+
+    private static func pairs(_ a: Any?) -> [(at: Double, s: Double)] {
+        (a as? [[Double]] ?? []).filter { $0.count == 2 }.map { (at: $0[0], s: $0[1]) }
+    }
+
+    /// New live traffic for the rest of the road: it knows the jams, so your pace starts afresh.
+    func set(times t: Any?) {
+        let new = Guide.pairs(t)
+        guard !new.isEmpty else { return }
+        times = new
+        pace = (near: 1, far: 1)
+        kept = nil
     }
 
     func set(pace p: [Double]) {

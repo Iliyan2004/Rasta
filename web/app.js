@@ -265,9 +265,8 @@ function paint(st) {
   $('fabs').hidden = st === 'navigate';
   ['navTop', 'navBottom', 'navFabs', 'speed'].forEach(i => $(i).hidden = st !== 'navigate');
   if (st !== 'navigate') drawMe();
-  // traffic everywhere only while exploring: a route carries its own traffic colours
-  const tr = st === 'explore' && S.traffic; map.setLiveTraffic(tr);
-  if (tr) { lyTraffic.addTo(map); loadTraffic(); } else lyTraffic.remove();
+  // live traffic on every road at all times; Rasta's own guess of it only while exploring, because a route carries its own colours
+  map.setLiveTraffic(S.traffic); if (st === 'explore' && S.traffic) { lyTraffic.addTo(map); loadTraffic(); } else lyTraffic.remove();
 }
 // ---- sheets. Each stops at a few heights (parts of the screen); drag it anywhere, its own list scrolls once it is up
 function sheet(html, f = .52) {
@@ -305,7 +304,7 @@ function renderSug(box, items, onPick, offline = false, title = '') {
   sugItems = items; const note = t => `<div class="empty">${t}</div>`;
   box.innerHTML = (title ? `<h3>${title}</h3>` : offline && items.length ? note('Search is not answering. These are your own places.') : '') + (items.length ? '<div class="group">' + items.map((it, i) =>
     rowHTML(i, it.me ? 'recent' : it.k || Icons.kind(it.cat === 'place' ? it.sub || 'city' : it.cat === 'poi' ? it.sub : it.cat, it.name), it.name, esc([it.sub, it.address && it.address.slice(0, 60)].filter(Boolean).join(' · ')),
-      it.dist_km != null ? `<span class="r">${it.dist_km < 10 ? it.dist_km : Math.round(it.dist_km)} km</span>` : '')).join('') + '</div>' : title ? '' : note('Nothing found. Try another spelling, or add the city.'));
+      it.gid ? '<span class="r">Google</span>' : it.dist_km != null ? `<span class="r">${it.dist_km < 10 ? it.dist_km : Math.round(it.dist_km)} km</span>` : '')).join('') + '</div>' : title ? '' : note('Nothing found. Try another spelling, or add the city.'));
   box.hidden = false;
   box.querySelectorAll('.row').forEach(el => el.onclick = () => { box.hidden = true; onPick(items[+el.dataset.i]); });
 }
@@ -330,12 +329,16 @@ async function searchAPI(q, extra = '') {
 }
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 function searchInto(input, box, onPick, extra = []) {
+  let wait = null;      // Google's places join Rasta's own once the typing has stopped: every question counts
+  const more = (own, q) => { clearTimeout(wait); if (q.length < 3 || pointIn(q)) return; wait = setTimeout(async () => {
+    if (input.value.trim() !== q || box.hidden) return; const c = map.getCenter(), g = await Google.find(q, map.getZoom() > 9 ? [c.lat, c.lng] : me);
+    if (g && g.length && input.value.trim() === q && !box.hidden) renderSug(box, own.slice(0, 4).concat(g.filter(x => !own.slice(0, 4).some(y => Google.same(x, y)))), onPick); }, 700); };
   input.addEventListener('input', () => {
     clearTimeout(sugTimer);
     const q = input.value.trim();
     if (input === $('q')) $('clearQ').hidden = !q;
     if (!q) { renderSug(box, extra(), onPick, false, 'Recent'); return; }
-    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) renderSug(box, r.items, onPick, r.offline); }, 120);   // drop replies for text the user has since changed
+    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) { renderSug(box, r.items, onPick, r.offline); if (Google.on()) more(r.items, q); } }, 120);   // drop replies for text the user has since changed
   });
   input.addEventListener('keydown', async e => {
     if (e.key === 'Enter') { const r = await searchAPI(input.value, `&submit=1&near=${me}`); if (r.items.length) { box.hidden = true; onPick(r.items[0]); } else toast(`Nothing found for "${input.value.trim()}"`); }
@@ -344,7 +347,8 @@ function searchInto(input, box, onPick, extra = []) {
   input.addEventListener('focus', () => { if (input !== $('q')) input.select(); renderSug(box, input.value.trim() && input !== $('q') ? recents() : extra(), onPick, false, 'Recent'); });
 }
 const recents = () => LS.get('recents', []);
-function addRecent(p) { const r = LS.get('recents', []).filter(x => x.name !== p.name); r.unshift({name: p.name, lat: p.lat, lon: p.lon, cat: p.cat || 'place', sub: p.sub || ''}); LS.set('recents', r.slice(0, 12)); }
+function addRecent(p) { if (p.gid) return;      // Google's places must not be kept
+  const r = LS.get('recents', []).filter(x => x.name !== p.name); r.unshift({name: p.name, lat: p.lat, lon: p.lon, cat: p.cat || 'place', sub: p.sub || ''}); LS.set('recents', r.slice(0, 12)); }
 searchInto($('q'), $('suggest'), p => openPlace(p), recents);
 $('clearQ').onclick = () => { $('q').value = ''; $('q').focus(); $('q').dispatchEvent(new Event('input')); };
 
@@ -390,6 +394,7 @@ function openNow(oh) {   // handles "24/7" and "Mo-Su 09:00-22:00; Fr 14:00-22:0
 }
 async function placeDetails(p) {
   const d = await API(`place?at=${p.lat},${p.lon}&name=${encodeURIComponent(p.name)}`); if (place !== p) return;
+  if (p.gid) d.tags = {'addr:street': p.address};      // Rasta's own facts belong to its nearest place, which may be another one
   const t = d.tags, oh = openNow(t.opening_hours), ph = t.phone || t['contact:phone'], web = t.website || t['contact:website'];
   const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city']].filter(Boolean).join(', ');
   const line = (icon, html) => `<div class="info">${ic(icon)}<div>${html}</div></div>`, box = $('pInfo');
@@ -406,6 +411,7 @@ async function placeDetails(p) {
     <div class="form" id="rvForm" hidden><textarea id="rvText" rows="2" placeholder="A note to yourself"></textarea><button class="btn primary" id="rvPost">Save</button></div>
     ${d.reviews.map(r => `<div class="rv"><span class="stars">${stars(r.stars)}</span> <span class="sub">${new Date(r.ts * 1000).toLocaleDateString()}</span>${r.text ? `<div>${esc(r.text)}</div>` : ''}</div>`).join('')}</div></div>`;
   placeExtras(p, d);
+  if (Google.on() && (p.gid || p.cat === 'poi')) Google.facts(p, box, () => place === p && !!$('pFacts'));
   let mine = 0;
   box.querySelectorAll('#rate button').forEach(el => el.onclick = () => { mine = +el.dataset.s; $('rvForm').hidden = false;
     box.querySelectorAll('#rate button').forEach(x => x.classList.toggle('on', +x.dataset.s <= mine)); });
@@ -464,7 +470,7 @@ function routeQuery(m, preview = true) {
   return q;
 }
 async function prefetchModes() {   // times under each way of travelling; nobody walks or cycles 40 km
-  const far = dist(origin(), [to.lat, to.lon]) > 40000;
+  if (!to) return; const far = dist(origin(), [to.lat, to.lon]) > 40000;
   const goal = to, start = origin().join();
   for (const m of ['drive', 'motorcycle', 'transit', 'walk', 'bicycle']) {      // one after the other: together they would hold up the route you asked for
     if (to !== goal || state !== 'directions' || origin().join() !== start && from) return;
@@ -485,9 +491,10 @@ async function computeRoutes() {
   if (!r || r.error) return sheet(`<div class="empty"><b>No route found</b><br>${r && r.error !== 'no route' ? esc(r.error) : 'No road that this vehicle may use connects these two places.'}</div>`);
   if (r.mode === 'transit' || (r.mode === 'walk' && MODES[mode].mode === 'transit')) return showTransit(r);
   routes = [r]; sel = 0; drawRoutes(); listRoutes();
+  const google = () => { const list = routes; Google.plan(list).then(ok => { if (ok && state === 'directions' && mine === computeRoutes.n && routes === list && !$('extra').innerHTML) { drawRoutes(); listRoutes(); } }); }; google();
   API('route?' + q).then(x => {        // the best route is on the screen; now the other ways
     if (state !== 'directions' || mine !== computeRoutes.n || !x || !(x.alternatives || []).length || sel || $('extra').innerHTML) return;
-    routes = [x].concat(x.alternatives); drawRoutes(); listRoutes(); }).catch(() => {});
+    routes = [x].concat(x.alternatives); drawRoutes(); listRoutes(); google(); }).catch(() => {});
 }
 function roadLengths(r) {   // metres driven on each named road
   const m = {};
@@ -506,6 +513,28 @@ function viaName(r) {
   return best(own)[0] || '';
 }
 function trafficClass(r) { const lv = (r.traffic || []).reduce((a, s) => Math.max(a, s[0]), 0); return lv >= 2 ? 'red' : lv === 1 ? 'orange' : 'green'; }
+// Traffic in one flowing colour: blue where it is free, over green and yellow to orange, red and dark red, fading in and out before and after a jam
+const Jam = {
+  // [level, from, to] in metres of a way that is `total` long
+  of(r, total) {
+    let at = 0; const T = (r.traffic || []).map(([lv, c]) => { let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); at += m; return [lv, at - m, at]; }), f = total / (at || 1);
+    return T.filter(([lv]) => lv).map(([lv, a, b]) => [lv, a * f, b * f]);
+  },
+  fade: total => Math.max(100, Math.min(900, total * .05)),
+  at(jams, s, fade) { let v = 0; for (const [lv, a, b] of jams) { const d = s < a ? a - s : s > b ? s - b : 0; if (d < fade) v = Math.max(v, lv * (1 - d / fade)); } return Math.round(v * 5) / 5; },
+  colour(v, free) {
+    const S_ = [[0, free], [.35, '#1fa87a'], [.7, '#e3c52f'], [1, TRAFFIC_C[1]], [2, TRAFFIC_C[2]], [3, TRAFFIC_C[3]]], i = Math.max(1, S_.findIndex(([x]) => x >= v)), [a, p] = S_[i - 1], [b, q] = S_[i], f = (v - a) / (b - a);
+    const n = (h, k) => parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16); return '#' + [0, 1, 2].map(k => Math.round(n(p, k) + (n(q, k) - n(p, k)) * f).toString(16).padStart(2, '0')).join('');
+  },
+  // a line cut into pieces of one colour each
+  pieces(c, jams, total, free) {
+    if (!jams.length) return [[free, c]];
+    const fade = Jam.fade(total), step = fade / 5, out = []; let s = 0, v = Jam.at(jams, 0, fade), p = [c[0]];
+    for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], L_ = dist(a, b), n = Math.max(1, Math.ceil(L_ / step));
+      for (let k = 1; k <= n; k++) { const q = k === n ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], w = Jam.at(jams, s + L_ * k / n, fade); p.push(q); if (w !== v) { out.push([Jam.colour(v, free), p]); p = [q]; v = w; } }
+      s += L_; }
+    if (p.length > 1) out.push([Jam.colour(v, free), p]); return out;
+  }};
 function drawRoutes() {
   lyRoute.clearLayers();
   routes.forEach((r, i) => { if (i === sel) return;
@@ -514,7 +543,7 @@ function drawRoutes() {
       .bindTooltip(fmtT(r.eta_s), {permanent: true, direction: 'center', className: ''}); });
   const r = routes[sel];
   L.polyline(r.coords, {color: tint().routeEdge, weight: 13}).addTo(lyRoute);
-  (r.traffic || [[0, r.coords]]).forEach(([lv, c]) => L.polyline(c, {color: lv ? TRAFFIC_C[lv] : tint().route, weight: 9}).addTo(lyRoute));
+  { const c = r.coords; let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); Jam.pieces(c, Jam.of(r, m), m, tint().route).forEach(([color, p]) => L.polyline(p, {color, weight: 9}).addTo(lyRoute)); }
   const b = L.latLngBounds(routes.flatMap(x => x.coords.filter((_, k) => k % 20 === 0 || k === x.coords.length - 1))), span = b.n - b.s + b.e - b.w, placed = [];
   [sel].concat(routes.map((_, i) => i).filter(i => i !== sel)).forEach(i => { const x = routes[i];   // time bubbles, Google-style: selected = full time, others = difference
     // place the bubble where this route is farthest from the others (so bubbles never stack)
@@ -695,12 +724,9 @@ const Nav = {
     Motion.cb = null; Motion.cbv = 0;
     lyRoute.clearLayers();
     // the whole way as a line on the ground; the next kilometres get the 3D strip on top (paint)
-    const way = []; for (let s = 0; s < this.total; s += 6) { const p = this.lanePoint(s); way.push([p[0], p[1], this.zAt(s)]); }
+    const way = this.way = []; this.wayLines = []; for (let s = 0; s < this.total; s += 6) { const p = this.lanePoint(s); way.push([p[0], p[1], this.zAt(s)]); }
     { const p = this.lanePoint(this.total); way.push([p[0], p[1], this.zAt(this.total)]); }
-    let run = [];
-    const flushRun = () => { if (run.length > 1) { L.polyline(run, {color: '#fff', weight: 2.9, opacity: .95}).addTo(lyRoute); L.polyline(run, {color: tint().route, weight: 2.4}).addTo(lyRoute); } run = []; };
-    way.forEach(p => { if (p[2] > .3) { if (run.length) { run.push([p[0], p[1]]); flushRun(); } } else run.push([p[0], p[1]]); }); flushRun();
-    this.painted = null; this.paint(); this.ribbon();
+    this.traffic();
     // callouts where the road level changes
     (r.levels || []).forEach(ev => { const p = this.pointAt(Math.max(0, ev.s - 20));
       const t = ev.kind === 'flyover' ? ['up', 'GO UP', 'Flyover'] : ev.kind === 'underpass' ? ['down', 'GO BELOW', 'Underpass'] : ['ground', 'STAY', 'Ground level'];
@@ -728,6 +754,20 @@ const Nav = {
       $('doneBtn').onclick = () => sheet(''), $('parkBtn').onclick = () => saveParking(me);
   },
   // the detailed 3D strip and exact heights, from 1 km behind to 7 km ahead (a whole intercity route would be far too much): done again every 3 km
+  // the traffic on the way ahead: on the line, on the 3D strip and in the ribbon; again when newer traffic arrives
+  traffic() {
+    this.jams = Jam.of(this.route, this.total);
+    this.wayLines.forEach(l => l.remove()); this.wayLines = [];
+    const line = (p, color, weight) => { if (p.length > 1) this.wayLines.push(L.polyline(p, {color, weight, opacity: .97}).addTo(lyRoute)); }, runs = [];
+    let run = null, last = null; const end = () => { if (run) runs.push(run); run = null; };
+    this.way.forEach((p, i) => { const q = [p[0], p[1]], up = p[2] > .3, lv = this.jam(i * 6);      // on a flyover the 3D strip shows the way
+      if (up) { if (run) run.p.push(q); end(); } else { if (!run || run.lv !== lv) { if (run) run.p.push(q); end(); run = {lv, p: last ? [last, q] : [q]}; } else run.p.push(q); }
+      last = up ? null : q; }); end();
+    const edge = []; runs.forEach(r => { const e = edge[edge.length - 1], q = e && e[e.length - 1]; if (q && r.p[1] && String(q) === String(r.p[1])) e.push(...r.p.slice(2)); else edge.push(r.p.slice()); });      // the white edge needs no colours: whole lines
+    edge.forEach(p => line(p, '#fff', 2.9)); runs.forEach(r => line(r.p, Jam.colour(r.lv, tint().route), 2.4));
+    this.painted = null; this.paint(); this.ribbon();
+  },
+  jam(s) { return this.jams.length ? Jam.at(this.jams, s, Jam.fade(this.total)) : 0; },
   paint() {
     const s0 = this.cur(); if (this.painted != null && Math.abs(s0 - this.painted) < 3000 || typeof Mesh3D === 'undefined') return;
     const r = this.route, A = Math.floor(Math.max(0, s0 - 1000) / 3) * 3, B = Math.min(this.total, s0 + 7000), n0 = Math.floor(A / 1.5), n1 = Math.min(this.zs.length, Math.ceil(B / 1.5)); this.painted = s0;
@@ -738,16 +778,16 @@ const Nav = {
     sync(); Mesh3D.onStructs = [sync];
     // coloured by level (ground, flyover, underpass) with chevrons. Only the lane to be in is shown, never the others that would do too
     const lvl = z => z > .3 ? 'up' : z < -.3 ? 'down' : 'ground', LC = {ground: tint().route, up: tint().up, down: tint().down}, strips = []; let cur = null;
-    for (let s = A; s <= B; s += 3) { const q = this.lanePoint(s), z = this.zAt(s), p = [q[0], q[1], z], k = lvl(z);
-      if (!cur || cur.k !== k) { if (cur) cur.pts.push(p); cur = {k, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p], col: LC[k], half: 1.2, chev: k !== 'ground'}; strips.push(cur); }
+    for (let s = A; s <= B; s += 3) { const q = this.lanePoint(s), z = this.zAt(s), p = [q[0], q[1], z], l = lvl(z), j = this.jam(s), k = l + '|' + j;
+      if (!cur || cur.k !== k) { if (cur) cur.pts.push(p); cur = {k, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p], col: Jam.colour(j, LC[l]), half: 1.2, chev: l !== 'ground'}; strips.push(cur); }
       else cur.pts.push(p); }
     Mesh3D.setNav(strips);
   },
   // the whole trip as one line above the arrival time: where it is slow, what is done, where you are
   ribbon() {
     $('etaBtn').firstElementChild.className = 'main ' + trafficClass(this.route);
-    let at = 0; const T = (this.route.traffic || []).map(([lv, c]) => { let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); at += m; return [lv, at - m, at]; });
-    $('ribbon').innerHTML = T.filter(([lv]) => lv).map(([lv, a, b]) => `<i class="j${lv}" style="left:${a / at * 100}%;width:${Math.max(.8, (b - a) / at * 100)}%"></i>`).join('') + '<u></u><b></b>';
+    const free = map.dark ? '#35436c' : '#d5dcee'; $('ribbon').innerHTML = '<u></u><b></b>';
+    $('ribbon').style.background = this.jams.length ? `linear-gradient(90deg,${Array.from({length: 101}, (_, i) => Jam.colour(Jam.at(this.jams, this.total * i / 100, Math.max(Jam.fade(this.total), this.total * .02)), free)).join()})` : '';
   },
   // position helpers on the route polyline (distance s in metres from the start)
   pointAt(s) { const c = this.route.coords, cu = this.cum; let lo = 0, hi = cu.length - 1;
@@ -828,7 +868,11 @@ const Nav = {
   // the speed the route expects here, m/s
   expected(s) { const a = Math.max(0, Math.min(s, this.total) - 150), b = Math.min(this.total, s + 150); return Math.min(45, (b - a) / Math.max(1, this.due(b) - this.due(a))); },
   due(s) {        // seconds from the start to here at the expected speed, between the (d, t) of the steps
-    const E = this.route.eta_s, P = this.route.dues = this.route.dues || this.route.steps.filter(x => x.d != null && x.t != null).map(x => [x.d, Math.min(x.t, E)]).concat([[this.total, E]]);
+    const E = this.route.eta_s; let P = this.route.dues;
+    if (!P) {      // live traffic changed the whole time, not the times of the steps: they get the same share
+      const st = this.route.steps.filter(x => x.d != null && x.t != null), z = st[st.length - 1], k = z && z.t > 0 && z.d > this.total - 60 ? E / z.t : 1;
+      P = this.route.dues = st.map(x => [x.d, Math.min(x.t * k, E)]).concat([[this.total, E]]);
+    }
     for (let i = 0; i < P.length - 1; i++) if (s <= P[i + 1][0]) return P[i][1] + Math.max(0, s - P[i][0]) / Math.max(1, P[i + 1][0] - P[i][0]) * (P[i + 1][1] - P[i][1]);
     return E;
   },
