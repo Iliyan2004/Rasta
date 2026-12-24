@@ -37,8 +37,8 @@ const Google = (() => {
   function wire(b) { const f = b.querySelector('.gkey'); if (f) f.querySelector('button').onclick = () => setKey(f.querySelector('input').value); }
   function setKey(k) {
     k = k.trim(); if (k && !/^[\w.-]{20,200}$/.test(k)) { toast('This doesn\'t look like a Google key'); return false; }
-    LS.set('googleKey', k); if (!k) return true;
-    if (usedKey && usedKey !== k) { LS.set('googleOpen', 1); location.reload(); return true; }      // Google's code takes one key per start
+    LS.set('googleKey', k); if (!k) { done('Key removed'); return true; }
+    if (usedKey && (usedKey !== k || refused)) { LS.set('googleOpen', 1); location.reload(); return true; }      // Google's code takes one key per start
     done('Key saved'); if (!el.hidden) open(); return true;
   }
 
@@ -138,7 +138,7 @@ const Google = (() => {
   let told = 0;
   async function ask(what, url, mask, body) {
     if (!take(what)) throw Error('quota');
-    const r = await fetch(url, {method: body ? 'POST' : 'GET', headers: Object.assign({'X-Goog-Api-Key': key(), 'X-Goog-FieldMask': mask}, body && {'Content-Type': 'application/json'}), body: body && JSON.stringify(body)}), j = await r.json();
+    const r = await fetch(url, {method: body ? 'POST' : 'GET', headers: Object.assign({'X-Goog-Api-Key': key(), 'X-Goog-FieldMask': mask}, body && {'Content-Type': 'application/json'}), body: body && JSON.stringify(body)}).catch(e => { const c = used(); if (c[what]) LS.set('googleUsed', Object.assign(c, {[what]: c[what] - 1})); throw e; }), j = await r.json();      // without internet nothing was used
     if (!r.ok) throw Error(`${r.status} ${j.error && j.error.status} ${j.error && j.error.message}`); return j;
   }
   // Rasta goes on without Google; say why, but not again and again

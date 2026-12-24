@@ -28,7 +28,7 @@ function openSettings() {
   on('proName', e => { S.name = e.value.trim(); saveS(); initial(); el.querySelector('.avatar').textContent = $('avatar').textContent; });
   on('dSaved', showLists); on('dTimeline', showTimeline); on('dPark', () => { if (LS.get('parking', null)) return showParking(); saveParking(me); closePanels(); showParking(); });
   on('vehSel', e => { S.vehicle = e.value; saveS(); }); on('voiceSel', e => { S.voice = e.value; saveS(); if (e.value !== 'off') speak(e.value === 'ur' ? 'دائیں مڑیں' : 'Turn right'); });
-  on('gTest', e => { Google.test(e.checked); if (e.checked && !Google.key()) toast('It starts once your key is in'); }); on('gKey', e => { if (!e.value.startsWith('•') && !Google.setKey(e.value)) e.value = ''; }); $('gKey').onfocus = e => e.target.value.startsWith('•') && (e.target.value = '');
+  on('gTest', e => { Google.test(e.checked); if (e.checked && !Google.key()) toast('It starts once your key is in'); }); on('gKey', e => { const k = e.value.trim(); if (!k.includes('•')) Google.setKey(k); e.value = Google.key() ? '••••' + Google.key().slice(-4) : ''; }); $('gKey').onfocus = e => e.target.select();
   on('floatSel', e => { S.window = e.checked; saveS(); });
   on('shareData', e => { S.share = e.checked; saveS(); }); on('simGps', e => { S.sim = e.checked; saveS(); });
   on('myCarBtn', () => MyCar.open());

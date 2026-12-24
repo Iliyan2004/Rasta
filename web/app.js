@@ -332,7 +332,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', 
 function searchInto(input, box, onPick, extra = []) {
   let wait = null;      // Google's places join Rasta's own once the typing has stopped: every question counts
   const more = (own, q) => { clearTimeout(wait); if (q.length < 3 || pointIn(q)) return; wait = setTimeout(async () => {
-    if (input.value.trim() !== q || box.hidden) return; const c = map.getCenter(), g = await Google.find(q, [c.lat, c.lng]);
+    if (input.value.trim() !== q || box.hidden) return; const c = map.getCenter(), g = await Google.find(q, map.getZoom() > 9 ? [c.lat, c.lng] : me);
     if (g && g.length && input.value.trim() === q && !box.hidden) renderSug(box, own.slice(0, 4).concat(g.filter(x => !own.slice(0, 4).some(y => Google.same(x, y)))), onPick); }, 700); };
   input.addEventListener('input', () => {
     clearTimeout(sugTimer);
