@@ -513,6 +513,28 @@ function viaName(r) {
   return best(own)[0] || '';
 }
 function trafficClass(r) { const lv = (r.traffic || []).reduce((a, s) => Math.max(a, s[0]), 0); return lv >= 2 ? 'red' : lv === 1 ? 'orange' : 'green'; }
+// Traffic in one flowing colour: blue where it is free, over green and yellow to orange, red and dark red, fading in and out before and after a jam
+const Jam = {
+  // [level, from, to] in metres of a way that is `total` long
+  of(r, total) {
+    let at = 0; const T = (r.traffic || []).map(([lv, c]) => { let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); at += m; return [lv, at - m, at]; }), f = total / (at || 1);
+    return T.filter(([lv]) => lv).map(([lv, a, b]) => [lv, a * f, b * f]);
+  },
+  fade: total => Math.max(100, Math.min(900, total * .05)),
+  at(jams, s, fade) { let v = 0; for (const [lv, a, b] of jams) { const d = s < a ? a - s : s > b ? s - b : 0; if (d < fade) v = Math.max(v, lv * (1 - d / fade)); } return Math.round(v * 8) / 8; },
+  colour(v, free) {
+    const S_ = [[0, free], [.35, '#1fa87a'], [.7, '#e3c52f'], [1, TRAFFIC_C[1]], [2, TRAFFIC_C[2]], [3, TRAFFIC_C[3]]], i = Math.max(1, S_.findIndex(([x]) => x >= v)), [a, p] = S_[i - 1], [b, q] = S_[i], f = (v - a) / (b - a);
+    const n = (h, k) => parseInt(h.slice(1 + 2 * k, 3 + 2 * k), 16); return '#' + [0, 1, 2].map(k => Math.round(n(p, k) + (n(q, k) - n(p, k)) * f).toString(16).padStart(2, '0')).join('');
+  },
+  // a line cut into pieces of one colour each
+  pieces(c, jams, total, free) {
+    if (!jams.length) return [[free, c]];
+    const fade = Jam.fade(total), step = fade / 8, out = []; let s = 0, v = Jam.at(jams, 0, fade), p = [c[0]];
+    for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], L_ = dist(a, b), n = Math.max(1, Math.ceil(L_ / step));
+      for (let k = 1; k <= n; k++) { const q = k === n ? b : [a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n], w = Jam.at(jams, s + L_ * k / n, fade); p.push(q); if (w !== v) { out.push([Jam.colour(v, free), p]); p = [q]; v = w; } }
+      s += L_; }
+    if (p.length > 1) out.push([Jam.colour(v, free), p]); return out;
+  }};
 function drawRoutes() {
   lyRoute.clearLayers();
   routes.forEach((r, i) => { if (i === sel) return;
@@ -521,7 +543,7 @@ function drawRoutes() {
       .bindTooltip(fmtT(r.eta_s), {permanent: true, direction: 'center', className: ''}); });
   const r = routes[sel];
   L.polyline(r.coords, {color: tint().routeEdge, weight: 13}).addTo(lyRoute);
-  (r.traffic || [[0, r.coords]]).forEach(([lv, c]) => L.polyline(c, {color: lv ? TRAFFIC_C[lv] : tint().route, weight: 9}).addTo(lyRoute));
+  { const c = r.coords; let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); Jam.pieces(c, Jam.of(r, m), m, tint().route).forEach(([color, p]) => L.polyline(p, {color, weight: 9}).addTo(lyRoute)); }
   const b = L.latLngBounds(routes.flatMap(x => x.coords.filter((_, k) => k % 20 === 0 || k === x.coords.length - 1))), span = b.n - b.s + b.e - b.w, placed = [];
   [sel].concat(routes.map((_, i) => i).filter(i => i !== sel)).forEach(i => { const x = routes[i];   // time bubbles, Google-style: selected = full time, others = difference
     // place the bubble where this route is farthest from the others (so bubbles never stack)
@@ -734,18 +756,17 @@ const Nav = {
   // the detailed 3D strip and exact heights, from 1 km behind to 7 km ahead (a whole intercity route would be far too much): done again every 3 km
   // the traffic on the way ahead: on the line, on the 3D strip and in the ribbon; again when newer traffic arrives
   traffic() {
-    let at = 0; const T = (this.route.traffic || []).map(([lv, c]) => { let m = 0; for (let i = 1; i < c.length; i++) m += dist(c[i - 1], c[i]); at += m; return [lv, at - m, at]; }), f = this.total / (at || 1);
-    this.jams = T.filter(([lv]) => lv).map(([lv, a, b]) => [lv, a * f, b * f]);
+    this.jams = Jam.of(this.route, this.total);
     this.wayLines.forEach(l => l.remove()); this.wayLines = [];
     const line = (p, color, weight) => { if (p.length > 1) this.wayLines.push(L.polyline(p, {color, weight, opacity: .97}).addTo(lyRoute)); }, runs = [];
     let run = null, last = null; const end = () => { if (run) runs.push(run); run = null; };
     this.way.forEach((p, i) => { const q = [p[0], p[1]], up = p[2] > .3, lv = this.jam(i * 6);      // on a flyover the 3D strip shows the way
       if (up) { if (run) run.p.push(q); end(); } else { if (!run || run.lv !== lv) { if (run) run.p.push(q); end(); run = {lv, p: last ? [last, q] : [q]}; } else run.p.push(q); }
       last = up ? null : q; }); end();
-    runs.forEach(r => line(r.p, '#fff', 2.9)); runs.forEach(r => line(r.p, r.lv ? TRAFFIC_C[r.lv] : tint().route, 2.4));
+    runs.forEach(r => line(r.p, '#fff', 2.9)); runs.forEach(r => line(r.p, Jam.colour(r.lv, tint().route), 2.4));
     this.painted = null; this.paint(); this.ribbon();
   },
-  jam(s) { const j = this.jams.find(([, a, b]) => s >= a && s < b); return j ? j[0] : 0; },
+  jam(s) { return this.jams.length ? Jam.at(this.jams, s, Jam.fade(this.total)) : 0; },
   paint() {
     const s0 = this.cur(); if (this.painted != null && Math.abs(s0 - this.painted) < 3000 || typeof Mesh3D === 'undefined') return;
     const r = this.route, A = Math.floor(Math.max(0, s0 - 1000) / 3) * 3, B = Math.min(this.total, s0 + 7000), n0 = Math.floor(A / 1.5), n1 = Math.min(this.zs.length, Math.ceil(B / 1.5)); this.painted = s0;
@@ -756,15 +777,16 @@ const Nav = {
     sync(); Mesh3D.onStructs = [sync];
     // coloured by level (ground, flyover, underpass) with chevrons. Only the lane to be in is shown, never the others that would do too
     const lvl = z => z > .3 ? 'up' : z < -.3 ? 'down' : 'ground', LC = {ground: tint().route, up: tint().up, down: tint().down}, strips = []; let cur = null;
-    for (let s = A; s <= B; s += 3) { const q = this.lanePoint(s), z = this.zAt(s), p = [q[0], q[1], z], l = lvl(z), j = this.jam(s), k = l + j;
-      if (!cur || cur.k !== k) { if (cur) cur.pts.push(p); cur = {k, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p], col: j ? TRAFFIC_C[j] : LC[l], half: 1.2, chev: l !== 'ground'}; strips.push(cur); }
+    for (let s = A; s <= B; s += 3) { const q = this.lanePoint(s), z = this.zAt(s), p = [q[0], q[1], z], l = lvl(z), j = this.jam(s), k = l + '|' + j;
+      if (!cur || cur.k !== k) { if (cur) cur.pts.push(p); cur = {k, pts: cur ? [cur.pts[cur.pts.length - 1], p] : [p], col: Jam.colour(j, LC[l]), half: 1.2, chev: l !== 'ground'}; strips.push(cur); }
       else cur.pts.push(p); }
     Mesh3D.setNav(strips);
   },
   // the whole trip as one line above the arrival time: where it is slow, what is done, where you are
   ribbon() {
     $('etaBtn').firstElementChild.className = 'main ' + trafficClass(this.route);
-    $('ribbon').innerHTML = this.jams.map(([lv, a, b]) => `<i class="j${lv}" style="left:${a / this.total * 100}%;width:${Math.max(.8, (b - a) / this.total * 100)}%"></i>`).join('') + '<u></u><b></b>';
+    const free = map.dark ? '#35436c' : '#d5dcee'; $('ribbon').innerHTML = '<u></u><b></b>';
+    $('ribbon').style.background = this.jams.length ? `linear-gradient(90deg,${Array.from({length: 101}, (_, i) => Jam.colour(Jam.at(this.jams, this.total * i / 100, Math.max(Jam.fade(this.total), this.total * .02)), free)).join()})` : '';
   },
   // position helpers on the route polyline (distance s in metres from the start)
   pointAt(s) { const c = this.route.coords, cu = this.cum; let lo = 0, hi = cu.length - 1;

@@ -74,9 +74,15 @@ const Google = (() => {
     const j = await ask('colour', 'https://routes.googleapis.com/directions/v2:computeRoutes', 'routes.duration,routes.distanceMeters,routes.polyline.geoJsonLinestring,routes.travelAdvisory.speedReadingIntervals',
       {origin: end(c[0]), destination: end(c[c.length - 1]), intermediates: via, travelMode: 'DRIVE', routingPreference: 'TRAFFIC_AWARE', extraComputations: ['TRAFFIC_ON_POLYLINE'], polylineEncoding: 'GEO_JSON_LINESTRING'});
     const r = j.routes && j.routes[0], more = r ? r.distanceMeters / L_ - 1 : 9; if (Math.abs(more) > .7) return null;
-    if (Math.abs(more) > .12) return {s: parseFloat(r.duration) / (1 + more)};      // not quite the same way: its speed still tells the time, its colours don't fit
     const g = r.polyline.geoJsonLinestring.coordinates, m = [0]; for (let i = 1; i < g.length; i++) m.push(m[i - 1] + dist([g[i - 1][1], g[i - 1][0]], [g[i][1], g[i][0]]));
-    const f = L_ / (m[m.length - 1] || 1), jams = ((r.travelAdvisory || {}).speedReadingIntervals || []).filter(x => /SLOW|JAM/.test(x.speed)).map(x => [x.speed === 'SLOW' ? 1 : 2, m[x.startPolylinePointIndex || 0] * f, m[x.endPolylinePointIndex] * f]);
+    const f = L_ / (m[m.length - 1] || 1), slow = ((r.travelAdvisory || {}).speedReadingIntervals || []).filter(x => /SLOW|JAM/.test(x.speed)), jams = slow.map(x => [x.speed === 'SLOW' ? 1 : 2, m[x.startPolylinePointIndex || 0] * f, m[x.endPolylinePointIndex] * f]);
+    if (Math.abs(more) > .12) {      // not quite the same way: its speed still tells the time, and its jams count where both ways run on the same road
+      const legs = slow.flatMap(x => g.slice(x.startPolylinePointIndex || 0, x.endPolylinePointIndex + 1).map((p, i, a) => i && [x.speed === 'SLOW' ? 1 : 2, [a[i - 1][1], a[i - 1][0]], [p[1], p[0]]]).filter(Boolean)), traffic = [];
+      for (let i = 1; i < c.length; i++) { const q = [(c[i - 1][0] + c[i][0]) / 2, (c[i - 1][1] + c[i][1]) / 2], h = bearing(c[i - 1], c[i]);
+        const v = legs.reduce((v, [lv, a, b]) => lv > v && segDist(q, a, b)[0] < 25 && Math.abs(angDiff(bearing(a, b), h)) < 40 ? lv : v, 0), l = traffic[traffic.length - 1]; if (l && l[0] === v) l[1].push(c[i]); else traffic.push([v, [c[i - 1], c[i]]]); }
+      return {s: parseFloat(r.duration) / (1 + more), traffic: traffic.some(([v]) => v) ? traffic : null};      // nothing in common: Rasta's own idea of where it is slow stays
+    }
+
     const lv = d => { const x = jams.find(([, a, b]) => d >= a && d < b); return x ? x[0] : 0; }, traffic = [];
     for (let i = 1; i < c.length; i++) { const v = lv((cum[i - 1] + cum[i]) / 2), l = traffic[traffic.length - 1]; if (l && l[0] === v) l[1].push(c[i]); else traffic.push([v, [c[i - 1], c[i]]]); }
     return {s: parseFloat(r.duration), traffic};

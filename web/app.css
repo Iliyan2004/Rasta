@@ -195,7 +195,7 @@ input.arrive{height:40px;padding:0 10px;border-radius:13px;background:var(--fill
 .eta{flex:1;display:flex;align-items:center;gap:18px;text-align:left;min-width:0}.eta b{font:800 24px/1.1 var(--round);letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
 .eta .main{display:flex;align-items:baseline;gap:5px}.eta .main b{font-size:40px;line-height:1}.eta .main small{color:inherit;font:700 17px var(--round)}.eta .main:has(b~b) b{font-size:29px}.eta .main:has(b~b){gap:2px}.eta .main:has(b~b) small{font-size:15px}.eta .main:has(b~b) b~b{margin-left:5px}.eta .more b{display:block}.eta .more small{white-space:nowrap}
 .end{height:54px;padding:0 22px;border-radius:18px;background:var(--fill);color:var(--red);font:800 18px var(--round)}
-.ribbon{height:8px;border-radius:4px;background:var(--fill2);position:relative;margin:13px 4px 4px}.ribbon i{position:absolute;top:0;height:100%;border-radius:2px}.ribbon .j1{background:#ffab1a}.ribbon .j2{background:#ef3e42}.ribbon .j3{background:#8c1230}
+.ribbon{height:8px;border-radius:4px;background:var(--fill2);position:relative;margin:13px 4px 4px}
 .ribbon u{position:absolute;left:0;top:0;height:100%;background:var(--act);border-radius:4px}.ribbon b{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--act);border:4px solid var(--sheet);box-shadow:var(--shadow)}
 #tripMenu .tiles{margin-top:16px}
 #tripMenu .kinds{margin-bottom:6px}
