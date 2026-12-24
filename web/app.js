@@ -335,13 +335,18 @@ function searchInto(input, box, onPick, extra = []) {
     const q = input.value.trim();
     if (input === $('q')) $('clearQ').hidden = !q;
     if (!q) { renderSug(box, extra(), onPick, false, 'Recent'); return; }
-    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) renderSug(box, r.items, onPick, r.offline); }, 120);   // drop replies for text the user has since changed
+    sugTimer = setTimeout(async () => { const r = await searchAPI(q, `&near=${map.getCenter().lat},${map.getCenter().lng}`); if (input.value.trim() === q.trim()) { renderSug(box, r.items, onPick, r.offline); if (input === $('q') && Google.key()) askGoogle(box, q); } }, 120);   // drop replies for text the user has since changed
   });
   input.addEventListener('keydown', async e => {
     if (e.key === 'Enter') { const r = await searchAPI(input.value, `&submit=1&near=${me}`); if (r.items.length) { box.hidden = true; onPick(r.items[0]); } else toast(`Nothing found for "${input.value.trim()}"`); }
     if (e.key === 'Escape') box.hidden = true;
   });
   input.addEventListener('focus', () => { if (input !== $('q')) input.select(); renderSug(box, input.value.trim() && input !== $('q') ? recents() : extra(), onPick, false, 'Recent'); });
+}
+// one more row under the results: the same words on Google's map
+function askGoogle(box, q) {
+  box.insertAdjacentHTML('beforeend', `<div class="group"><button class="row"><i class="disc" style="background-color:#30a46c">${ic('globe')}</i><span class="t"><b>Search Google</b><small>${esc(q)}</small></span></button></div>`);
+  box.lastElementChild.firstElementChild.onclick = () => { box.hidden = true; $('cancelQ').click(); Google.open(q); };
 }
 const recents = () => LS.get('recents', []);
 function addRecent(p) { const r = LS.get('recents', []).filter(x => x.name !== p.name); r.unshift({name: p.name, lat: p.lat, lon: p.lon, cat: p.cat || 'place', sub: p.sub || ''}); LS.set('recents', r.slice(0, 12)); }
@@ -464,7 +469,7 @@ function routeQuery(m, preview = true) {
   return q;
 }
 async function prefetchModes() {   // times under each way of travelling; nobody walks or cycles 40 km
-  const far = dist(origin(), [to.lat, to.lon]) > 40000;
+  if (!to) return; const far = dist(origin(), [to.lat, to.lon]) > 40000;
   const goal = to, start = origin().join();
   for (const m of ['drive', 'motorcycle', 'transit', 'walk', 'bicycle']) {      // one after the other: together they would hold up the route you asked for
     if (to !== goal || state !== 'directions' || origin().join() !== start && from) return;

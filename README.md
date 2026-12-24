@@ -26,7 +26,7 @@ know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the s
 |---|---|
 | `App/` | the iPhone side in Swift: start-up, location, voice, sharing, reminders, and guidance while another app is in front |
 | `Card/` | the card on the lock screen during a drive |
-| `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone |
+| `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone, `google.js` is Google's own map with live traffic and places (needs your own Google key, entered in the app's settings) |
 | `engine/` | the engine in Python. `main.py` starts it, `server.py` answers the screens, `world.py` loads the streets you need, `core.py` has the travel-time model and routes |
 | `rust/cch/` | the fast router; built copies for iPhone and simulator are in `libraries/Router.xcframework` |
 | `data/` | the country, ready to use: `roads.bin`, `scenery.bin` (3D roads), `places.bin`, `words.bin` (search), `buildings.bin`, `map.bin` (the background map), `hills.bin`: columns of numbers in small packed blocks (`engine/pack.py`), unpacked only where you are. Made by `tools/`, or downloaded ready-made by `install.command`; only `transit_lines.json`, `secrets.json` and `map_config.json` are edited by hand |
