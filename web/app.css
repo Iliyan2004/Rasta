@@ -164,6 +164,7 @@ input.arrive{height:40px;padding:0 10px;border-radius:13px;background:var(--fill
 .tag{font-size:13px;font-weight:600;color:var(--sub);margin-left:8px}
 .rgo{width:68px;height:58px;border-radius:18px;background:var(--act);color:#fff;font:800 19px var(--round);flex:none}.route:not(.sel) .rgo{background:var(--fill);color:var(--blue)}
 /* carpool */
+#poolPanel{margin-bottom:var(--kb,0px);max-height:calc(86vh - var(--kb,0px))}
 #pool .tag{margin-right:8px}#pool .row small{line-height:1.35}.price{display:flex;align-items:center;gap:8px}.price .btn{width:64px;min-height:56px;font-size:20px}
 .price label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:56px;border-radius:15px;background:var(--group);font:800 24px var(--round)}.price input{width:4ch;font:inherit;text-align:left;-moz-appearance:textfield}.price input::-webkit-inner-spin-button{display:none}
 body:not(.navigating) #poolAsk{bottom:max(14px,env(safe-area-inset-bottom))}

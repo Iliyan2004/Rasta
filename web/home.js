@@ -42,7 +42,7 @@ const Home = (() => {
   // the keyboard covers the page here instead of making it smaller: lists end above it, and the page never slides up
   const typing = () => {
     const vv = window.visualViewport; if (!vv) return; document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vv.height) + 'px');
-    if (/\b(searching|editing)\b/.test(document.body.className)) scrollTo(0, 0);
+    if (/\b(searching|editing)\b/.test(document.body.className) || $('poolPanel') && !$('poolPanel').hidden) scrollTo(0, 0);
   };
   if (window.visualViewport) for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, typing);
   addEventListener('scroll', typing);

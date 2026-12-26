@@ -139,8 +139,10 @@ const Carpool = (() => {
   Nav.fromHere = function () { if (!ours() || this.finalTo || !taken().some(r => !r.out)) return _fromHere.call(this); return planStops(me, inOrder(manual(), taken()), to); };
   const _stop = Nav.stop;
   Nav.stop = function (arrived) { const over = arrived && ours() && !this.finalTo; _stop.call(this, arrived); if (over) close(true); };
+  // the rest of the way with nobody to pick up or drop off any more
+  const alone = () => { Nav.route.via = (Nav.route.via || []).filter(v => !v.p.ride); return _fromHere.call(Nav); };
   async function join(what) {
-    if (Nav.active && ours() && !Nav.finalTo) { const past = Nav.t0, r = taken().some(x => !x.out) ? await Nav.fromHere() : await _fromHere.call(Nav); if (r && r.coords && Nav.active) { Nav.start(r); Nav.t0 = past; } }
+    if (Nav.active && ours() && !Nav.finalTo) { const past = Nav.t0, r = taken().some(x => !x.out) ? await Nav.fromHere() : await alone(); if (r && r.coords && Nav.active) { Nav.start(r); Nav.t0 = past; } }
     else if (state === 'directions' && ours()) computeRoutes();
     done(what);
   }
@@ -151,6 +153,8 @@ const Carpool = (() => {
   const picks = (id, f) => { $(id).onclick = e => { const b = e.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); f(+b.dataset.v); }; };
   const known = driver => `<div class="group">${form('plName', 'First name', `placeholder="Shown to others" maxlength="20" autocomplete="given-name" value="${esc(first(S.name))}"`)}${form('plTel', 'Phone', `type="tel" placeholder="Only after a yes" maxlength="20" autocomplete="tel" value="${esc(S.phone || '')}"`)}
     ${driver ? form('plPlate', 'Number plate', `placeholder="Only after a yes" maxlength="14" autocapitalize="characters" value="${esc(S.plate || '')}"`) : ''}</div>`;
+  // the field being typed in stays above the keyboard
+  document.addEventListener('focusin', e => { if (e.target.matches('#poolPanel input')) setTimeout(() => e.target.scrollIntoView({block: 'center'}), 400); });
   function learn(driver) {
     const n = first($('plName').value), t = $('plTel').value.replace(/[^+\d]/g, ''); if (!n) { $('plName').focus(); return toast('Your first name is missing'); }
     if (!server.example && t.replace(/\D/g, '').length < 7) { $('plTel').focus(); return toast('Your phone number is missing'); }
@@ -167,7 +171,7 @@ const Carpool = (() => {
       <h3>You</h3>${known(true)}${tries}<button class="btn primary wide" id="plGo">Offer ${bike ? 'the seat' : 'the seats'}</button>`);
     const show_ = () => { $('plRate').value = rate; $('plWhy').textContent = `The fuel for this way is about ${rs(fuel)}. Shared by everybody in the ${bike ? 'saddle' : 'car'} that is ${rs(share(r, seats))} each. Who rides half of the way pays half.`; }; show_();
     const set = v => { own = true; rate = Math.min(20000, Math.max(0, Math.round(v) || 0)); show_(); };
-    $('plLess').onclick = () => set(rate - (rate > 500 ? 50 : 10)); $('plMore').onclick = () => set(rate + (rate >= 500 ? 50 : 10)); $('plRate').onchange = e => set(+e.target.value);
+    $('plLess').onclick = () => set(rate - (rate > 500 ? 50 : 10)); $('plMore').onclick = () => set(rate + (rate >= 500 ? 50 : 10)); $('plRate').onchange = e => /^\d+$/.test(e.target.value.trim()) ? set(+e.target.value) : show_();      // nothing typed: the price stays
     if (!bike) picks('plSeats', v => { seats = v; if (!own) rate = share(r, seats); show_(); }); picks('plDetour', v => detour = v);
     $('plGo').onclick = async e => {
       if (ride) { return toast('You already have a ride. End it first'); } if (!learn(true)) return; e.target.disabled = true;
@@ -226,7 +230,7 @@ const Carpool = (() => {
     if (r.role === 'rider') LS.set('poolBlocked', blocked().concat(r.offer).slice(-200)); await over(); done('Cancelled');
   }
   async function close(finished) { const r = ride; await over(); if (r) server.close(r.id, r.riders, finished).catch(() => {}); }
-  async function over() { const was = taken().length; if (Nav.active && ours() && was) { keep(null); const r = await _fromHere.call(Nav); if (r && r.coords && Nav.active) { const past = Nav.t0; Nav.start(r); Nav.t0 = past; } } else { keep(null); if (state === 'directions' && was) computeRoutes(); } asked = ''; asking = null; bar(false); draw(); look(); }
+  async function over() { const was = taken().length; if (Nav.active && ours() && was) { keep(null); const r = await alone(); if (r && r.coords && Nav.active) { const past = Nav.t0; Nav.start(r); Nav.t0 = past; } } else { keep(null); if (state === 'directions' && was) computeRoutes(); } asked = ''; asking = null; bar(false); draw(); look(); }
 
   function draw() {
     const box = $('sheetBody'); let el = $('pool'); if (state !== 'directions' || !to || box.querySelector('.skel')) return;
