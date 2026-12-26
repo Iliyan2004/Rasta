@@ -98,7 +98,14 @@ const Roads = (() => {
         marks.push({type: 'Feature', geometry: ln(m), properties: {c: lanes / 2, k: lanes}});
       }
     }
-    return {roads, marks, structs};
+    return {roads: together(roads), marks: together(marks), structs};
+  }
+  // Roads that look the same and lie in the same square of about 500 m become one feature with many lines. It looks the same, and the map
+  // then has a few hundred things to remember instead of ten thousand.
+  function together(list) {
+    const by = new Map();
+    for (const f of list) { const c = f.geometry.coordinates, k = Object.values(f.properties).join() + '/' + Math.floor(c[0][0] * 200) + '/' + Math.floor(c[0][1] * 200), g = by.get(k); g ? g.push(c) : by.set(k, [f.properties, c]); }
+    return [...by.values()].map(([properties, ...coordinates]) => ({type: 'Feature', geometry: {type: 'MultiLineString', coordinates}, properties}));
   }
 
   // ---------------------------------------------------------------- which areas are loaded
@@ -118,7 +125,7 @@ const Roads = (() => {
       whole = full && want.size > 0; base();
       const add = [...want].filter(i => !areas.has(i)).slice(0, 5), drop = [...areas.keys()].filter(i => !want.has(i));
       for (const i of add) { const d = await fetch(MAPS + 'scenery/' + i).then(r => r.json()); areas.set(i, Object.assign(features(d.roads), {decks: d.decks, furniture: d.furniture})); }
-      if (areas.size > 5) drop.slice(0, areas.size - 5).forEach(i => areas.delete(i));     // the oldest ones go first
+      if (areas.size > 3) drop.slice(0, areas.size - 3).forEach(i => areas.delete(i));     // the oldest ones go first: every area kept takes memory in the map, too
       const moved = seglen(at[0], [origin.lat, origin.lon]) > 40000;
       if (moved) { origin.lat = +at[0][0].toFixed(3); origin.lon = +at[0][1].toFixed(3); Mesh3D.moved(); Street3D.moved(); }
       last = at; if (add.length || moved) show();
@@ -130,7 +137,7 @@ const Roads = (() => {
     map.ml.getSource('rd').setData({type: 'FeatureCollection', features: all('roads')}); map.ml.getSource('rdm').setData({type: 'FeatureCollection', features: all('marks')});
   }
   function show() {
-    draw(); seen.clear(); soon(); Mesh3D.setStructs(all('structs'), all('decks'));
+    draw(); seen.clear(); lots = job = null; soon(); Mesh3D.setStructs(all('structs'), all('decks'));
     const F = {}; for (const a of areas.values()) for (const [k, v] of Object.entries(a.furniture)) F[k] = (F[k] || []).concat(v);
     Street3D.setData(F);
   }
@@ -139,10 +146,10 @@ const Roads = (() => {
   // ---------------------------------------------------------------- buildings that stand on a road
   // Buildings and roads come from different surveys, so some buildings reach over the kerb. Those are left out. The search takes at most
   // 3 ms of a frame, so that it never holds up the drive.
-  const CELL = 24, seen = new Set(); let lots = new Map(), job = null, again = false;
+  const CELL = 24, seen = new Set(); let lots = null, job = null, again = false;             // lots: the roads by square, made anew only when the roads change
   const cell = (x, y) => Math.floor(x / CELL) * 65536 + Math.floor(y / CELL), here = (la, lo) => [(lo - origin.lon) * M * cosl(origin.lat), (la - origin.lat) * M];
   function addLots(roads) {
-    for (const f of roads) { const h = f.properties.w / 2 - f.properties.tol, c = f.geometry.coordinates; let a = here(c[0][1], c[0][0]);
+    for (const f of roads) for (const c of f.geometry.coordinates) { const h = f.properties.w / 2 - f.properties.tol; let a = here(c[0][1], c[0][0]);
       if (h > 0) for (let i = 1; i < c.length; i++) { const b = here(c[i][1], c[i][0]), s = [a[0], a[1], b[0] - a[0], b[1] - a[1], h];
         for (let x = Math.floor((Math.min(a[0], b[0]) - h) / CELL); x <= Math.floor((Math.max(a[0], b[0]) + h) / CELL); x++) for (let y = Math.floor((Math.min(a[1], b[1]) - h) / CELL); y <= Math.floor((Math.max(a[1], b[1]) + h) / CELL); y++) {
           const k = x * 65536 + y, l = lots.get(k); l ? l.push(s) : lots.set(k, [s]); }
@@ -156,13 +163,14 @@ const Roads = (() => {
     for (let i = 1; i < ring.length; i++) { const b = here(ring[i][1], ring[i][0]), n = Math.min(40, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)); for (let k = 0; k < n; k++) if (onRoad(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n)) return true; a = b; }
     return false; };
   function* clear() {
-    lots = new Map(); for (const a of areas.values()) for (let i = 0; i < a.roads.length; i += 60) { addLots(a.roads.slice(i, i + 60)); yield; }
+    if (!lots) { lots = new Map(); for (const a of areas.values()) for (let i = 0; i < a.roads.length; i += 2) { addLots(a.roads.slice(i, i + 2)); yield; } }
     const ml = map.ml; if (!ml.getLayer('bld')) return;
     const all = ml.querySourceFeatures('houses', {sourceLayer: 'building'}); yield;
     for (const f of all) { if (f.id == null) continue; const z = f.tile ? f.tile.z : '', k = f.id; if (seen.has(k + '/' + z)) continue; seen.add(k + '/' + z);
       const g = f.geometry; if ((g.type === 'Polygon' ? [g.coordinates] : g.coordinates).some(p => blocks(p[0]))) ml.setFeatureState({source: 'houses', sourceLayer: 'building', id: k}, {off: true}); yield; }
   }
   function work() {
+    if (!job) return;
     const t = performance.now(); try { while (performance.now() - t < 3) if (job.next().done) { job = null; if (again) { again = false; sweep(); } return; } } catch (e) { job = null; return console.warn('buildings', e); }
     requestAnimationFrame(work);
   }

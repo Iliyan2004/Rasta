@@ -76,11 +76,12 @@
       const f = []; let k = 0; this.byId = new Map();
       this.items.forEach(it => { if (it.feature) { f.push(it.feature(k++)); this.byId.set(it.id, it); } });
       src.setData({type: 'FeatureCollection', features: f});
+      if (this.full !== f.length > 0) { this.full = f.length > 0; MAP._vis(this); }       // an empty group stays hidden: the map would look for its tiles in every frame
     }
     layers() { return [this.gid + '-l', this.gid + '-d', this.gid + '-m', this.gid + '-a', this.gid + '-c', this.gid + '-s']; }
     install(ml, before) {
       ml.addSource(this.gid, {type: 'geojson', data: {type: 'FeatureCollection', features: []}, tolerance: .3});
-      const vis = this.on_ ? 'visible' : 'none';
+      this.full = false; const vis = 'none';                               // flush shows it when there is something in it
       const line = d => ({type: 'line', source: this.gid, filter: ['all', ['==', ['geometry-type'], 'LineString'], ['==', ['get', 'd'], d]],
         layout: {'line-cap': 'round', 'line-join': 'round', 'line-sort-key': ['get', 'k'], visibility: vis},
         paint: {'line-color': ['get', 'c'], 'line-width': LW, 'line-emissive-strength': 1, 'line-opacity': ['get', 'o']}});
@@ -127,6 +128,20 @@
     return x.getImageData(0, 0, 64, 64);
   }
   function addPins(ml) { if (!ml.hasImage('chev')) ml.addImage('chev', chevron(), {pixelRatio: 2}); for (const [k, [icon, col]] of Object.entries(PINS)) if (!ml.hasImage('pin-' + k)) { const {img, R} = pinImage(icon, col); ml.addImage('pin-' + k, img, {pixelRatio: R}); const d = dotImage(icon, col); ml.addImage('poi-' + k, d.img, {pixelRatio: d.R}); } }
+  // In every frame Mapbox works out which tiles are in view, separately for each source, and leaves a lot of memory to clean up. Most
+  // sources ask the same question, so the answer for a view is kept until the view changes. Each source gets its own copy.
+  function shareTiles(proto) {
+    const find = proto.coveringTiles; let view = [], known = new Map();
+    const copy = l => l.map(t => { const c = new t.constructor(t.overscaledZ, t.wrap, t.canonical.z, t.canonical.x, t.canonical.y); if (t.visibleQuadrants !== undefined) c.visibleQuadrants = t.visibleQuadrants; return c; });
+    proto.coveringTiles = function (o) {
+      if (this._elevation || this.projection.name !== 'mercator') return find.call(this, o);
+      const now = [...this.invProjMatrix, this.zoom, this.width, this.height, this.center.lng, this.center.lat, this.pitch, this.fogCullDistSq, this.renderWorldCopies];
+      if (now.length !== view.length || now.some((v, i) => v !== view[i])) { view = now; known = new Map(); }
+      const k = [this.tileCoverLift, o.tileSize, o.minzoom, o.maxzoom, o.roundZoom, o.reparseOverscaled, o.isTerrainDEM, o.calculateQuadrantVisibility, o.renderWorldCopies].join(), had = known.get(k);
+      if (had) return copy(had);
+      const l = find.call(this, o); known.set(k, copy(l)); return l;
+    };
+  }
   // ---------- map wrapper
   class Map_ {
     constructor(id, o = {}) {
@@ -134,6 +149,7 @@
       this.ml = new GL.Map({container: id, pixelRatio: window.LITE ? Math.min(devicePixelRatio || 1, 2) : devicePixelRatio, antialias: !window.LITE, style: {version: 8, sources: {}, layers: []}, center: [69.6, 30.2], zoom: 4.6, maxPitch: 70,
         attributionControl: false, logoPosition: 'bottom-left', fadeDuration: 150, localFontFamily: '-apple-system, "SF Pro Text", system-ui, sans-serif', dragRotate: true, touchPitch: true});
       this.ml.addControl(new GL.AttributionControl({compact: true}), 'bottom-left');
+      shareTiles(Object.getPrototypeOf(this.ml.transform));
       this.base = new Group(); this.base.on_ = true;   // items added straight to the map
       this.ml.on('style.load', () => this._install());
       addEventListener('DOMContentLoaded', () => { this.whole = true; this._load(); });        // when every part of the page is there
@@ -158,7 +174,7 @@
       (this.styleHooks || []).forEach(f => { try { f(ml, st); } catch (e) { console.warn(e); } });
       (this.onReady || []).forEach(f => f()); this.onReady = [];
     }
-    _vis(g) { if (!this.ready) return; g.layers().forEach(id => this.ml.getLayer(id) && this.ml.setLayoutProperty(id, 'visibility', g.on_ ? 'visible' : 'none')); }
+    _vis(g) { if (!this.ready) return; g.layers().forEach(id => this.ml.getLayer(id) && this.ml.setLayoutProperty(id, 'visibility', g.on_ && g.full ? 'visible' : 'none')); }
     _hit(point, any) {
       if (!this.ready) return null;
       const ids = this.groups.filter(g => g.on_).flatMap(g => g.layers()).filter(id => this.ml.getLayer(id));
