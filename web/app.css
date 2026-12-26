@@ -119,7 +119,7 @@ body.dark .seg::before{background:var(--fill2)}
 .kinds .disc{width:52px;height:52px;border-radius:18px;font-size:26px}
 .kinds .all .disc{background:var(--fill);color:var(--sub)}#chips:not(.whole)>:nth-child(n+8):not(.all),#chips.whole>.all{display:none}#chips.whole>:nth-child(n+8){animation:fresh .2s ease-out}
 .week{padding:14px 16px}.week .nums{display:flex;justify-content:space-between;gap:10px}
-.keys{display:flex;gap:16px;margin-top:12px}.keys span{display:flex;align-items:center;gap:6px}.keys i{width:9px;height:9px;border-radius:3px;background:var(--blue)}.keys .i,.bars small,.co2 .i{color:var(--green)}.bars small{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.keys{display:flex;gap:16px;margin-top:12px}.keys span{display:flex;align-items:center;gap:6px}.keys i{width:9px;height:9px;border-radius:3px;background:var(--blue)}.keys .i,.bars small,.co2 .i{color:var(--green)}.bars small{display:block;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
 .route small.co2{display:flex;align-items:center;gap:5px}
 .week b{display:block;white-space:nowrap;font:800 21px/1.3 var(--round);letter-spacing:-.025em;font-variant-numeric:tabular-nums}.week span{font-size:13px;color:var(--sub)}
 .bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;min-height:94px;margin-top:10px;text-align:center}
