@@ -1,19 +1,20 @@
 """Fast route search: the Rust customizable contraction hierarchy (rust/cch), linked into the app as `cch_router`.
 
 A metric = the cost of every road and turn for one vehicle, driver and moment (time of day, weather, live reports). Building one
-takes a fraction of a second; after that a search takes about a millisecond. The last few are kept in memory.
+takes a fraction of a second; after that a search takes about a millisecond. The last few are kept in memory for a short while.
 """
-import threading
+import threading, time
 from collections import OrderedDict
 import numpy as np
 import cch_router
 
-MAX_METRICS = 3           # about 100 MB each
+MAX_METRICS = 3           # about 50 MB each
+IDLE_S = 60               # one that nobody has used for so long goes; the traffic they were made for changes every 5 minutes anyway
 
 
 class FastMetric:
     def __init__(self, met, t_e, gc_e):
-        self.met, self.t_e, self.gc_e = met, t_e, gc_e
+        self.met, self.t_e, self.gc_e, self.used = met, t_e.astype(np.float32), gc_e.astype(np.float32), time.monotonic()
 
     def _ends(self, ids, off):
         k = [i for i, e in enumerate(ids) if self.gc_e[e] < 1e6]
@@ -50,17 +51,21 @@ class FastPaths:
         return (veh, prof and (prof.trips, round(sum(prof.w.values()), 3)), bucket, ctx.when.date().isoformat(), ctx.winter, round(ctx.rain, 1),
                 int(ctx.vis // 500), live, time_only, tuple(sorted(ctx.closures)), tuple(sorted(ctx.avoid)))
 
+    def _take(self, key): self.cache.move_to_end(key); m = self.cache[key]; m.used = time.monotonic(); return m
+
+    def tidy(self):
+        with self.lock:
+            for k in [k for k, m in self.cache.items() if time.monotonic() - m.used > IDLE_S]: del self.cache[k]
+
     def metric(self, ctx, veh, prof=None, time_only=False):
         if prof is not None and prof.trips < 2: prof = None            # nothing learned about this driver yet
         key = self._key(ctx, veh, prof, time_only)
         with self.lock:
-            if key in self.cache:
-                self.cache.move_to_end(key); return self.cache[key]
+            if key in self.cache: return self._take(key)
             kl = self.building.setdefault(key, threading.Lock())        # requests for the same metric wait for one build
         with kl:
             with self.lock:
-                if key in self.cache:
-                    self.cache.move_to_end(key); return self.cache[key]
+                if key in self.cache: return self._take(key)
             fm = self._build(ctx, veh, prof, time_only)
             with self.lock:
                 self.cache[key] = fm

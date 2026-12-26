@@ -264,23 +264,21 @@ fn build_topo(n: usize, tail: &[u32], head: &[u32], x: &[f64], y: &[f64], order_
 #[pyclass]
 struct Metric {
     topo: Arc<Topo>,
-    fw: Vec<f32>, bw: Vec<f32>,     // low->high, high->low
-    fmid: Vec<u32>, bmid: Vec<u32>, // middle node of shortcut (rank) or NONE for original arc
+    fw: Vec<f32>, bw: Vec<f32>,     // low->high, high->low; the middle of a shortcut is looked up again when a path needs it, which halves the memory
 }
 
 fn customize(topo: &Arc<Topo>, w: &[f32]) -> Metric {
     let m = topo.head.len();
     let (mut fw, mut bw) = (vec![INF; m], vec![INF; m]);
-    let (mut fmid, mut bmid) = (vec![NONE; m], vec![NONE; m]);
     for (i, &(a, fwd)) in topo.orig_arc.iter().enumerate() {
         if a == NONE { continue; }
         let a = a as usize;
         if fwd { if w[i] < fw[a] { fw[a] = w[i]; } } else if w[i] < bw[a] { bw[a] = w[i]; }
     }
     // Each node y finishes its own arcs y-z from the triangles x-y-z below it, so branches that share no node run side by side.
-    struct Arcs(*mut f32, *mut f32, *mut u32, *mut u32);
+    struct Arcs(*mut f32, *mut f32);
     unsafe impl Sync for Arcs {}
-    let out = Arcs(fw.as_mut_ptr(), bw.as_mut_ptr(), fmid.as_mut_ptr(), bmid.as_mut_ptr());
+    let out = Arcs(fw.as_mut_ptr(), bw.as_mut_ptr());
     let run = |list: &[u32], pos: &mut Vec<u32>| {
         let out = &out;
         for &y in list {
@@ -298,10 +296,10 @@ fn customize(topo: &Arc<Topo>, w: &[f32]) -> Metric {
                         let a = pos[topo.head[j] as usize] as usize;
                         // y -> x -> z : (x,y) backward + (x,z) forward
                         let c1 = bxy + *out.0.add(j);
-                        if c1 < *out.0.add(a) { *out.0.add(a) = c1; *out.2.add(a) = x; }
+                        if c1 < *out.0.add(a) { *out.0.add(a) = c1; }
                         // z -> x -> y : (x,z) backward + (x,y) forward
                         let c2 = *out.1.add(j) + fxy;
-                        if c2 < *out.1.add(a) { *out.1.add(a) = c2; *out.3.add(a) = x; }
+                        if c2 < *out.1.add(a) { *out.1.add(a) = c2; }
                     }
                 }
             }
@@ -309,7 +307,7 @@ fn customize(topo: &Arc<Topo>, w: &[f32]) -> Metric {
     };
     topo.tasks.par_iter().for_each_init(|| vec![0u32; topo.n], |pos, l| run(l, pos));
     run(&topo.top, &mut vec![0u32; topo.n]);
-    Metric { topo: topo.clone(), fw, bw, fmid, bmid }
+    Metric { topo: topo.clone(), fw, bw }
 }
 
 struct Buf { df: Vec<f32>, db: Vec<f32>, pf: Vec<u32>, pb: Vec<u32>, mark: Vec<u8>, touched: Vec<u32> }
@@ -322,11 +320,25 @@ impl Buf {
 }
 
 impl Metric {
+    /// The node below lo and hi whose two arcs give this arc its cost: the same sums as in `customize`, so they are equal to the last bit.
+    /// NONE: a real turn.
+    fn middle(&self, a: usize, lo: u32, hi: u32, forward: bool) -> u32 {
+        let t = &self.topo;
+        let (down, up, w) = if forward { (&self.bw, &self.fw, self.fw[a]) } else { (&self.fw, &self.bw, self.bw[a]) };
+        for &i in &t.in_arc[t.in_first[lo as usize] as usize..t.in_first[lo as usize + 1] as usize] {
+            let i = i as usize;
+            if down[i] > w { continue; }
+            let j = t.find(t.tail[i], hi);
+            if j != NONE && down[i] + up[j as usize] == w { return t.tail[i]; }
+        }
+        NONE
+    }
+
     // path y->z along cch arc a (low y, high z) forward, as rank-node sequence without the first node
     fn unpack(&self, lo: u32, hi: u32, forward: bool, out: &mut Vec<u32>) {
         let t = &self.topo;
         let a = t.find(lo, hi) as usize;
-        let mid = if forward { self.fmid[a] } else { self.bmid[a] };
+        let mid = self.middle(a, lo, hi, forward);
         if mid == NONE {
             out.push(if forward { hi } else { lo });
             return;
@@ -502,17 +514,18 @@ impl CCH {
 
 // ---------------------------------------------------------------- positions on roads
 /// Road shapes -> the middle of each road (lat, lon) and points every ~25 m along it (metres north, east; the road they are on),
-/// sorted by square of `cell` metres: (middles, road per point, points, square per point, corner, squares per side).
+/// sorted by square of `cell` metres: (middles, road per point, points as 65535ths of a square from its corner, the squares that have points,
+/// first point of each and the end, corner, squares per side).
 /// start = first point in millionths of a degree, at = first step of each road, count = its steps, step = (north, east) steps.
 #[pyfunction]
 #[allow(clippy::type_complexity)]
 fn positions<'py>(py: Python<'py>, start: PyReadonlyArray1<i64>, at: PyReadonlyArray1<i64>, count: PyReadonlyArray1<i64>, step: PyReadonlyArray2<i16>, cell: f64)
-    -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<i32>>, Bound<'py, PyArray1<f32>>, Bound<'py, PyArray1<i64>>, (f64, f64), (i64, i64))> {
+    -> PyResult<(Bound<'py, PyArray1<f64>>, Bound<'py, PyArray1<i32>>, Bound<'py, PyArray1<u16>>, Bound<'py, PyArray1<i64>>, Bound<'py, PyArray1<i64>>, (f64, f64), (i64, i64))> {
     let (start, at, count, step) = (start.as_slice()?, at.as_slice()?, count.as_slice()?, step.as_slice()?);
     if start.len() != 2 * at.len() || at.len() != count.len() || at.iter().zip(count).any(|(&a, &c)| a < 0 || c < 0 || (a + c) as usize * 2 > step.len()) {
         return Err(pyo3::exceptions::PyValueError::new_err("shapes do not fit together"));
     }
-    let (mid, own, xy, key, lo, side) = py.allow_threads(|| {
+    let (mid, own, xy, key, first, lo, side) = py.allow_threads(|| {
         const M: (f64, f64) = (0.111, 0.0925);          // metres in a millionth of a degree
         const PART: usize = 4096;
         let parts: Vec<(Vec<f64>, Vec<(i32, f32, f32)>)> = (0..at.len().div_ceil(PART)).into_par_iter().map(|p| {
@@ -539,12 +552,21 @@ fn positions<'py>(py: Python<'py>, start: PyReadonlyArray1<i64>, at: PyReadonlyA
         let square = |v: f64, l: f64| ((v - l) / cell).floor() as i64;
         let side = if mid.is_empty() { (1, 1) } else { (square(hi.0, lo.0) + 1, square(hi.1, lo.1) + 1) };
         if mid.is_empty() { lo = (0.0, 0.0); }
-        let mut pts: Vec<(i64, i32, f32, f32)> = all().map(|q| (square(q.1 as f64, lo.0) * side.1 + square(q.2 as f64, lo.1), q.0, q.1, q.2)).collect();
-        pts.par_sort_by_key(|q| q.0);
-        let mut xy = Vec::with_capacity(2 * pts.len()); for q in &pts { xy.push(q.2); xy.push(q.3); }
-        (mid, pts.iter().map(|q| q.1).collect::<Vec<i32>>(), xy, pts.iter().map(|q| q.0).collect::<Vec<i64>>(), lo, side)
+        let mut at = Vec::with_capacity(parts.len()); let mut n = 0; for p in &parts { at.push(n); n += p.1.len(); }
+        let mut by: Vec<(u32, u32)> = Vec::with_capacity(n);                 // (square, point): a country has fewer than 2^32 squares
+        for q in all() { by.push(((square(q.1 as f64, lo.0) * side.1 + square(q.2 as f64, lo.1)) as u32, by.len() as u32)); }
+        by.par_sort_unstable();
+        let (mut own, mut xy, mut key, mut first) = (Vec::with_capacity(n), Vec::with_capacity(2 * n), Vec::new(), Vec::new());
+        for (k, &(s, i)) in by.iter().enumerate() {
+            let p = at.partition_point(|&a| a <= i as usize) - 1; let q = parts[p].1[i as usize - at[p]];
+            if key.last() != Some(&(s as i64)) { key.push(s as i64); first.push(k as i64); }
+            let part = |v: f32, l: f64, c: i64| (((v as f64 - l) / cell - c as f64) * 65535.0).round().clamp(0.0, 65535.0) as u16;
+            own.push(q.0); xy.push(part(q.1, lo.0, s as i64 / side.1)); xy.push(part(q.2, lo.1, s as i64 % side.1));
+        }
+        first.push(n as i64);
+        (mid, own, xy, key, first, lo, side)
     });
-    Ok((mid.into_pyarray_bound(py), own.into_pyarray_bound(py), xy.into_pyarray_bound(py), key.into_pyarray_bound(py), lo, side))
+    Ok((mid.into_pyarray_bound(py), own.into_pyarray_bound(py), xy.into_pyarray_bound(py), key.into_pyarray_bound(py), first.into_pyarray_bound(py), lo, side))
 }
 
 /// One packed column of the map files (engine/pack.py). `size`: how many bytes it unpacks to, 0 if not known. Numbers of `item` bytes are kept

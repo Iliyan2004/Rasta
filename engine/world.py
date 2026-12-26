@@ -6,7 +6,7 @@ in a second or two and takes over; questions already being answered finish on th
 Roads have a fixed number (gid) in the files and a local one inside a window (e). Everything that is remembered (learned speeds,
 reports, the route you are driving) uses the fixed number.
 """
-import gc, json, math, os, threading, time
+import gc, json, math, os, threading, time, weakref
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import numpy as np
@@ -39,11 +39,11 @@ class Shapes:
     def __iter__(self): return (self[e] for e in range(len(self)))
 
     def positions(self, cell=250.0):
-        """(middle of every road, road of every point, Grid of points ~25 m apart along all roads): where a position finds its street."""
+        """(middle of every road, road of every point, Squares with points ~25 m apart along all roads): where a position finds its street."""
         import cch_router
-        from grid import Grid
-        mid, own, xy, key, lo, side = cch_router.positions(self.start.ravel(), self.at[:-1], np.diff(self.at), self.step, cell)
-        return mid.reshape(-1, 2), own, Grid.ready(xy.reshape(-1, 2), key, lo, side, cell)
+        from grid import Squares
+        mid, own, xy, key, first, lo, side = cch_router.positions(self.start.ravel(), self.at[:-1], np.diff(self.at), self.step, cell)
+        return mid.reshape(-1, 2), own, Squares(xy.reshape(-1, 2), key, first, lo, side, cell)
 
     def measure(self):
         """(length of every road in metres, direction in degrees at its start and at its end), forward."""
@@ -69,7 +69,7 @@ class World:
         self.tiles = np.array(m["tiles"])                                                       # south, west, north, east, first road, end
         self.backbone = np.cumsum(self.pack(0, "road"))      # block 0 holds the main roads, block i + 1 the other roads of tile i
         self.lock, self.used, self.eng = threading.Lock(), {}, None                             # tile -> when it was last asked for
-        self.key = (np.zeros(0, int), None)
+        self.key = (np.zeros(0, int), None); self.old = lambda: None; threading.Thread(target=self.tidy, daemon=True).start()
 
     # ---------------- which areas
     def around(self, lat, lon, r):
@@ -106,8 +106,16 @@ class World:
     def build(self, tiles):
         from core import Engine
         t = np.array(sorted(tiles), int)
-        if self.eng is not None: self.eng.fast.cache.clear()                                     # room for the new one
-        self.eng = Engine(self.window(t)); self.key = (t, None); gc.collect()                    # an engine and its parts point at each other
+        if self.eng is not None: self.eng.fast.cache.clear(); self.old = weakref.ref(self.eng)   # room for the new one
+        self.eng = Engine(self.window(t)); self.key = (t, None)
+
+    def tidy(self):
+        """Gives memory back: the window before this one, once the last question to it is answered (an engine and its parts point at each other, so
+        Python alone would find that out much later), and what the router has not needed for a while."""
+        while True:
+            time.sleep(5)
+            if self.eng is not None: self.eng.fast.tidy()
+            if self.old() not in (None, self.eng) and not self.lock.locked(): gc.collect()
 
     def own(self, i):
         """The roads of a tile that are no main roads."""
