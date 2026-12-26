@@ -26,20 +26,23 @@ const Home = (() => {
       if (!r || !r.here && !r.eta_s) continue; live[k] = {t: r.here ? 'Here' : fmtT(r.eta_s), at: Date.now(), me: from}; const e = $('go-' + k); if (e) e.textContent = live[k].t; }
   }
   setInterval(minutes, 15000); setTimeout(minutes, 4000);
+  // trips from before the emissions were noted: from their length, as a petrol car or a motorcycle
+  const co2 = t => t.co2 != null ? t.co2 : (t.km || 0) * ({drive: .186, motorcycle: .058}[t.mode] || 0);
   function week() {
     const now = Date.now() / 1000, tl = LS.get('timeline', []).filter(t => now - t.ts < 7 * 86400), secs = tl.reduce((a, t) => a + t.end - t.ts, 0), km = tl.reduce((a, t) => a + (t.km || 0), 0);
     if (!tl.length) return $('homeWeek').innerHTML = '';
-    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const day = Array(7).fill(0); tl.forEach(t => { const d = 6 - Math.max(0, Math.ceil((d0 / 1000 - t.ts) / 86400)); if (d >= 0) day[d] += t.end - t.ts; });
+    const d0 = new Date(); d0.setHours(0, 0, 0, 0); const day = Array(7).fill(0), kg = Array(7).fill(0); tl.forEach(t => { const d = 6 - Math.max(0, Math.ceil((d0 / 1000 - t.ts) / 86400)); if (d >= 0) { day[d] += t.end - t.ts; kg[d] += co2(t); } });
     const top = Math.max(900, ...day), name = i => new Date(d0 - (6 - i) * 864e5).toLocaleDateString([], {weekday: 'narrow'});
-    $('homeWeek').innerHTML = `<h3>This week</h3><div class="group week"><div class="nums"><div><b>${fmtT(secs)}</b><span>driving</span></div><div><b>${tl.length}</b><span>trip${tl.length === 1 ? '' : 's'}</span></div><div><b>${km.toFixed(km < 10 ? 1 : 0)}</b><span>km</span></div></div>
-      <div class="bars">${day.map((h, i) => `<div><i class="${h ? '' : 'zero'}" style="height:${Math.max(4, h / top * 50)}px"></i><span>${name(i)}</span></div>`).join('')}</div></div>`;
+    $('homeWeek').innerHTML = `<h3>This week</h3><div class="group week"><div class="nums"><div><b>${fmtT(secs)}</b><span>driving</span></div><div><b>${tl.length}</b><span>trip${tl.length === 1 ? '' : 's'}</span></div><div><b>${km.toFixed(km < 10 ? 1 : 0)}</b><span>km</span></div><div><b>${fmtCO2(tl.reduce((a, t) => a + co2(t), 0))}</b><span>CO₂</span></div></div>
+      <div class="keys"><span><i></i>Minutes driven</span><span>${ic('leaf')}kg of CO₂</span></div>
+      <div class="bars">${day.map((h, i) => `<div><i class="${h ? '' : 'zero'}" style="height:${Math.max(4, h / top * 50)}px"></i><span>${name(i)}</span><small>${kg[i] ? kg[i] < 9.95 ? kg[i].toFixed(1) : Math.round(kg[i]) : h ? '0' : '–'}</small></div>`).join('')}</div></div>`;
   }
   // searching takes the whole screen; Cancel, or opening something, brings the map back
   const search = on => { document.body.classList.toggle('searching', on); $('suggest').hidden = !on; if (!on) { q.value = ''; $('clearQ').hidden = true; q.blur(); } ex.scrollTop = 0; };
   // the keyboard covers the page here instead of making it smaller: lists end above it, and the page never slides up
   const typing = () => {
     const vv = window.visualViewport; if (!vv) return; document.documentElement.style.setProperty('--kb', Math.max(0, innerHeight - vv.height) + 'px');
-    if (/\b(searching|editing)\b/.test(document.body.className)) scrollTo(0, 0);
+    if (/\b(searching|editing)\b/.test(document.body.className) || $('poolPanel') && !$('poolPanel').hidden) scrollTo(0, 0);
   };
   if (window.visualViewport) for (const e of ['resize', 'scroll']) visualViewport.addEventListener(e, typing);
   addEventListener('scroll', typing);

@@ -44,21 +44,23 @@ def prayer_times(day: dt.date, lat=LAT, lon=LON, tz=5.0):
 
 
 # ---------------------------------------------------------------- vehicle profiles
+# co2: kg per unit of fuel: petrol, diesel and gas from the US EPA (8.78 and 10.21 kg per US gallon, 0.0544 kg per cubic foot), electricity from
+# Pakistan's mix of power stations (346 g per kWh in 2024, lowcarbonpower.org). Making and transporting the fuel or the car is not in it.
 # price: petrol Rs 311, diesel Rs 319 per litre (OGRA, 16 December 2026); CNG and electricity are estimates
 VEHICLES = {
-    #               vmax  motorway  bump_s  slope_s_per_m  oneway  fuel L|kWh/100km  price/unit  size(turn)
-    "car_petrol":  dict(vmax=120, motorway=1, bump=4.0, slope=0.05, oneway=1, cons=8.0, price=311, size=1.0),
-    "car_diesel":  dict(vmax=120, motorway=1, bump=4.0, slope=0.05, oneway=1, cons=7.0, price=319, size=1.0),
-    "car_cng":     dict(vmax=100, motorway=1, bump=4.0, slope=0.12, oneway=1, cons=6.5, price=200, size=1.0),
-    "car_hybrid":  dict(vmax=120, motorway=1, bump=4.0, slope=0.03, oneway=1, cons=4.5, price=311, size=1.0),
-    "car_ev":      dict(vmax=120, motorway=1, bump=4.0, slope=0.02, oneway=1, cons=16.0, price=60, size=1.0),
-    "motorcycle":  dict(vmax=70, motorway=0, bump=2.0, slope=0.08, oneway=1, cons=2.5, price=311, size=0.5),
-    "rickshaw":    dict(vmax=45, motorway=0, bump=3.0, slope=0.25, oneway=1, cons=4.0, price=200, size=0.8),
-    "truck":       dict(vmax=70, motorway=1, bump=8.0, slope=0.60, oneway=1, cons=30.0, price=319, size=2.5),
-    "bus":         dict(vmax=70, motorway=1, bump=7.0, slope=0.45, oneway=1, cons=28.0, price=319, size=2.5),
-    "bicycle":     dict(vmax=18, motorway=0, bump=1.0, slope=1.20, oneway=1, cons=0, price=0, size=0.3),
-    "wheelchair":  dict(vmax=3.6, motorway=0, bump=0.0, slope=3.00, oneway=0, cons=0, price=0, size=0.1),
-    "walk":        dict(vmax=4.8, motorway=0, bump=0.0, slope=0.90, oneway=0, cons=0, price=0, size=0.1),
+    #               vmax  motorway  bump_s  slope_s_per_m  oneway  fuel L|kg|kWh/100km  price and co2 per unit  size(turn)
+    "car_petrol":  dict(vmax=120, motorway=1, bump=4.0, slope=0.05, oneway=1, cons=8.0, price=311, co2=2.32, size=1.0),
+    "car_diesel":  dict(vmax=120, motorway=1, bump=4.0, slope=0.05, oneway=1, cons=7.0, price=319, co2=2.70, size=1.0),
+    "car_cng":     dict(vmax=100, motorway=1, bump=4.0, slope=0.12, oneway=1, cons=6.5, price=200, co2=2.70, size=1.0),
+    "car_hybrid":  dict(vmax=120, motorway=1, bump=4.0, slope=0.03, oneway=1, cons=4.5, price=311, co2=2.32, size=1.0),
+    "car_ev":      dict(vmax=120, motorway=1, bump=4.0, slope=0.02, oneway=1, cons=16.0, price=60, co2=0.35, size=1.0),
+    "motorcycle":  dict(vmax=70, motorway=0, bump=2.0, slope=0.08, oneway=1, cons=2.5, price=311, co2=2.32, size=0.5),
+    "rickshaw":    dict(vmax=45, motorway=0, bump=3.0, slope=0.25, oneway=1, cons=4.0, price=200, co2=2.70, size=0.8),
+    "truck":       dict(vmax=70, motorway=1, bump=8.0, slope=0.60, oneway=1, cons=30.0, price=319, co2=2.70, size=2.5),
+    "bus":         dict(vmax=70, motorway=1, bump=7.0, slope=0.45, oneway=1, cons=28.0, price=319, co2=2.70, size=2.5),
+    "bicycle":     dict(vmax=18, motorway=0, bump=1.0, slope=1.20, oneway=1, cons=0, price=0, co2=0, size=0.3),
+    "wheelchair":  dict(vmax=3.6, motorway=0, bump=0.0, slope=3.00, oneway=0, cons=0, price=0, co2=0, size=0.1),
+    "walk":        dict(vmax=4.8, motorway=0, bump=0.0, slope=0.90, oneway=0, cons=0, price=0, co2=0, size=0.1),
 }
 CAR_LIKE = {"car_petrol", "car_diesel", "car_cng", "car_hybrid", "car_ev", "truck", "bus", "rickshaw"}
 
@@ -523,6 +525,7 @@ class Engine:
                  "unlit_km": float((km * (E["lit"][p] == 0)).sum()) if ctx.night else 0.0,
                  "motorway_km": float((km * (E["cls"][p] <= 1)).sum()), "residential_km": float((km * (E["cls"][p] >= 6)).sum()),
                  "fuel_pkr": float(km.sum() * VEHICLES[veh]["cons"] / 100 * VEHICLES[veh]["price"]),
+                 "co2_kg": float(km.sum() * VEHICLES[veh]["cons"] / 100 * VEHICLES[veh]["co2"]),
                  "climb_m": float((E["rise"][p] * share).sum()), "risk": float((km * (0.2 + 0.8 * (E["cls"][p] <= 2)) * 0.01).sum())}
         coords = []
         for e, f0, f1 in zip(path, a, b):
