@@ -3,7 +3,7 @@
 Works on a throw-away copy of the data folder, set up the way the phone does it. Needs SciPy and the router for this computer
 (rust/cch: maturin build --release), neither of which the app itself carries.
 """
-import datetime as dt, http.client, json, math, os, shutil, sqlite3, sys, tempfile, threading, time, unittest, urllib.request
+import datetime as dt, http.client, json, math, os, re, shutil, sqlite3, sys, tempfile, threading, time, unittest, urllib.request
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "engine"))
 import main
@@ -34,6 +34,14 @@ def points(n, seed=3):
 
 
 class Routing(unittest.TestCase):
+    def test_emissions(self):
+        """CO2 goes with the way and the fuel; the screens' own number for a petrol car and a motorcycle is the engine's."""
+        kg = {v: api(f"route?o={F10[0]},{F10[1]}&d={SADDAR[0]},{SADDAR[1]}&vehicle={v}&alt=0&book=0") for v in ("car_petrol", "car_hybrid", "motorcycle", "bicycle")}
+        kg = {v: r["features"]["co2_kg"] / r["km"] for v, r in kg.items()}
+        self.assertGreater(kg["car_petrol"], kg["car_hybrid"]); self.assertGreater(kg["car_hybrid"], kg["motorcycle"]); self.assertEqual(kg["bicycle"], 0)
+        page = open(os.path.join(ROOT, "web", "home.js")).read()
+        for v, name in (("car_petrol", "drive"), ("motorcycle", "motorcycle")): self.assertAlmostEqual(float(re.search(name + r": (\.\d+)", page)[1]), kg[v], 3)
+
     def test_search_is_exact(self):
         """The router against plain Dijkstra on the same costs."""
         for veh in ("car_petrol", "walk"):

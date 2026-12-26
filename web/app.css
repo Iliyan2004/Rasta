@@ -87,7 +87,7 @@ label:active>input[type=checkbox]::after{width:33px}label:active>input[type=chec
 .filters,.opts{display:flex;gap:8px;overflow-x:auto;margin:4px -16px;padding:6px 16px}.filters>*,.opts>*{flex:none}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--fill);border-radius:15px;padding:3px;position:relative;isolation:isolate;--n:2;--at:0}
 .seg button{min-height:38px;border-radius:12px;font-size:15px;font-weight:500}.seg button.on{font-weight:600}
-.seg:has(:nth-child(3)){--n:3}.seg:has(:nth-child(2).on){--at:1}.seg:has(:nth-child(3).on){--at:2}
+.seg:has(:nth-child(3)){--n:3}.seg:has(:nth-child(4)){--n:4}.seg:has(:nth-child(4).on){--at:3}.seg:has(:nth-child(2).on){--at:1}.seg:has(:nth-child(3).on){--at:2}
 .seg::before{content:"";position:absolute;z-index:-1;top:3px;bottom:3px;left:calc(3px + (100% - 6px)*var(--at)/var(--n));right:calc(3px + (100% - 6px)*(var(--n) - 1 - var(--at))/var(--n));border-radius:12px;background:var(--sheet);box-shadow:0 1px 5px rgba(0,0,0,.14);
   transition:left .28s var(--ease),right .14s var(--ease)}.seg.back::before{transition-duration:.14s,.28s}.seg.modes::before{display:none}
 body.dark .seg::before{background:var(--fill2)}
@@ -118,9 +118,11 @@ body.dark .seg::before{background:var(--fill2)}
 .kinds button{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:13px;font-weight:500;letter-spacing:-.01em}
 .kinds .disc{width:52px;height:52px;border-radius:18px;font-size:26px}
 .kinds .all .disc{background:var(--fill);color:var(--sub)}#chips:not(.whole)>:nth-child(n+8):not(.all),#chips.whole>.all{display:none}#chips.whole>:nth-child(n+8){animation:fresh .2s ease-out}
-.week{padding:14px 16px}.week .nums{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+.week{padding:14px 16px}.week .nums{display:flex;justify-content:space-between;gap:10px}
+.keys{display:flex;gap:16px;margin-top:12px}.keys span{display:flex;align-items:center;gap:6px}.keys i{width:9px;height:9px;border-radius:3px;background:var(--blue)}.keys .i,.bars small,.co2 .i{color:var(--green)}.bars small{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.route small.co2{display:flex;align-items:center;gap:5px}
 .week b{display:block;white-space:nowrap;font:800 21px/1.3 var(--round);letter-spacing:-.025em;font-variant-numeric:tabular-nums}.week span{font-size:13px;color:var(--sub)}
-.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;height:74px;margin-top:12px;text-align:center}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;align-items:end;min-height:94px;margin-top:10px;text-align:center}
 .bars i{display:block;border-radius:5px;background:var(--blue);margin-bottom:5px}.bars i.zero{background:var(--fill2)}
 
 /* ---------- place */
@@ -161,6 +163,11 @@ input.arrive{height:40px;padding:0 10px;border-radius:13px;background:var(--fill
 .green{color:var(--green)}.orange{color:var(--orange)}.red{color:var(--red)}
 .tag{font-size:13px;font-weight:600;color:var(--sub);margin-left:8px}
 .rgo{width:68px;height:58px;border-radius:18px;background:var(--act);color:#fff;font:800 19px var(--round);flex:none}.route:not(.sel) .rgo{background:var(--fill);color:var(--blue)}
+/* carpool */
+#pool .tag{margin-right:8px}#pool .row small{line-height:1.35}.price{display:flex;align-items:center;gap:8px}.price .btn{width:64px;min-height:56px;font-size:20px}
+.price label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;height:56px;border-radius:15px;background:var(--group);font:800 24px var(--round)}.price input{width:4ch;font:inherit;text-align:left;-moz-appearance:textfield}.price input::-webkit-inner-spin-button{display:none}
+body:not(.navigating) #poolAsk{bottom:max(14px,env(safe-area-inset-bottom))}
+.fare{font:800 20px var(--round)}.btns.two .btn{flex:1;min-height:52px}a.btn{text-decoration:none}.info .btn{min-width:44px;padding:0 12px}#homePool .group{margin:14px 0 0}
 .warn{display:flex;gap:7px;align-items:flex-start;margin-top:5px;font-size:14px;line-height:1.25;color:var(--sub)}.warn .i{font-size:16px;color:var(--orange);margin-top:1px}.warn.calm .i{color:var(--sub)}
 .st{display:flex;align-items:center;gap:14px;padding:12px 14px;position:relative}.st+.st::before{content:"";position:absolute;top:0;left:56px;right:0;border-top:.5px solid var(--line)}
 .st svg{width:28px;height:28px;fill:var(--sub);flex:none}.st>div{flex:1;min-width:0}.st .r{color:var(--sub);font-size:15px}
@@ -199,7 +206,7 @@ input.arrive{height:40px;padding:0 10px;border-radius:13px;background:var(--fill
 .ribbon u{position:absolute;left:0;top:0;height:100%;background:var(--act);border-radius:4px}.ribbon b{position:absolute;top:-5px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--act);border:4px solid var(--sheet);box-shadow:var(--shadow)}
 #tripMenu .tiles{margin-top:16px}
 #tripMenu .kinds{margin-bottom:6px}
-#faster{left:8px;right:8px;bottom:calc(var(--float) + 10px);max-width:544px;margin:0 auto;border-radius:22px;padding:14px 14px 14px 18px;display:flex;align-items:center;gap:8px;z-index:12}#faster>div{flex:1;min-width:0}#faster b{display:block}
+#faster,#poolAsk{left:8px;right:8px;bottom:calc(var(--float) + 10px);max-width:544px;margin:0 auto;border-radius:22px;padding:14px 14px 14px 18px;display:flex;align-items:center;gap:8px;z-index:12}#faster>div,#poolAsk>div{flex:1;min-width:0}#faster b,#poolAsk b{display:block}
 body.offer #navFabs,body.offer #speed,body.tripmenu #navFabs,body.tripmenu #speed,body.offer #compass,body.tripmenu #compass{visibility:hidden}
 body.intunnel #map canvas{filter:brightness(.72) saturate(.85)}#map canvas{transition:filter .6s}
 .toast{position:fixed;left:50%;top:calc(var(--top) + 52px);transform:translateX(-50%);z-index:80;width:max-content;max-width:88vw;padding:12px 20px;border-radius:17px;text-align:center;background:#101936;color:#fff;font-size:15px;font-weight:600;box-shadow:var(--shadow);animation:toast .28s var(--ease)}
@@ -239,11 +246,11 @@ input[type=color]{width:34px;height:34px;padding:0;border-radius:50%;overflow:hi
 /* phone on its side: the sheets stand on the left, the map stays visible */
 @media(orientation:landscape) and (max-height:520px){
   :root{--float:0px!important}
-  .sheet,#navTop,#faster{left:max(10px,env(safe-area-inset-left));right:auto;width:min(390px,46vw);margin:0}
+  .sheet,#navTop,#faster,#poolAsk{left:max(10px,env(safe-area-inset-left));right:auto;width:min(390px,46vw);margin:0}
   .sheet{max-height:calc(100vh - 12px)!important;border-radius:24px 24px 0 0}.panel{max-height:calc(100vh - 12px)}
   #navBottom{max-height:calc(100vh - 12px)}.turn{min-height:78px;padding:10px 16px 8px 12px}.mIcon svg{width:52px;height:52px}.mDist{font-size:34px}.eta{gap:12px}.eta .main b{font-size:32px}.eta b{font-size:19px}.end{height:46px;padding:0 16px}
   #fabs,#navFabs{bottom:14px;right:max(12px,env(safe-area-inset-right))}#speed{left:auto;right:calc(max(12px,env(safe-area-inset-right)) + 138px);bottom:14px;flex-direction:row}body.navigating #compass{left:auto;right:max(12px,env(safe-area-inset-right));bottom:80px}
-  #badge{left:auto;right:max(76px,calc(env(safe-area-inset-right) + 64px))}#faster{bottom:100px}
+  #badge{left:auto;right:max(76px,calc(env(safe-area-inset-right) + 64px))}#faster,#poolAsk{bottom:100px}
   #navFabs{flex-direction:row}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}

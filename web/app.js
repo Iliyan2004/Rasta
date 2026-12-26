@@ -571,7 +571,7 @@ function listRoutes() {
     return `<div class="route ${i === sel ? 'sel' : ''}" data-i="${i}"><div>
       <span class="big ${trafficClass(r)}">${fmtT(r.eta_s)}</span>${i === 0 && routes.length > 1 ? '<span class="tag">Fastest</span>' : ''}
       <small>Arrive <b>${clock(r.eta_s + (r.parking_s || 0))}</b> · ${r.km < 100 ? r.km.toFixed(1) : Math.round(r.km)} km</small>
-      <small>${esc(viaName(r) || 'Local roads')}</small><small>${F.fuel_pkr ? `Rs ${Math.round(F.fuel_pkr / 10) * 10 >= 1000 ? (Math.round(F.fuel_pkr / 10) * 10).toLocaleString() : Math.round(F.fuel_pkr)} fuel` : 'No fuel'}${tolls ? ` · ${tolls} toll plaza${tolls > 1 ? 's' : ''}` : ''}${r.parking_s > 90 ? ` · ${fmtT(r.parking_s)} to park` : ''}</small>
+      <small>${esc(viaName(r) || 'Local roads')}</small><small>${F.fuel_pkr ? `Rs ${Math.round(F.fuel_pkr / 10) * 10 >= 1000 ? (Math.round(F.fuel_pkr / 10) * 10).toLocaleString() : Math.round(F.fuel_pkr)} fuel` : 'No fuel'}${tolls ? ` · ${tolls} toll plaza${tolls > 1 ? 's' : ''}` : ''}${r.parking_s > 90 ? ` · ${fmtT(r.parking_s)} to park` : ''}</small>${co2Line(F.co2_kg)}
       ${r.walk_end ? warn('car-profile', `The road ends ${fmtD(r.walk_end.m)} from the door`, true) : ''}${(r.alerts || []).map(a => warn('warning', esc(a.text))).join('')}
       ${r.fuel_stop ? warn('gas-pump', `Fuel at ${esc(r.fuel_stop.name)}`, true) : ''}</div><button class="rgo" data-i="${i}" aria-label="Start this route">GO</button></div>`;
   }).join('') + `</div><div class="btns"><button class="chip" id="stepsBtn">${ic('list-bullets')}Steps</button><button class="chip" id="adviceBtn">${ic('clock-countdown')}Best time to leave</button></div><div id="extra"></div>`, $('sheet').at);
@@ -586,6 +586,9 @@ function listRoutes() {
     const t12 = t => hm(...t.split(':'));
     more(`<h3>${a.save_s > 120 ? `Leave at ${t12(a.best.depart)} to save ${fmtT(a.save_s)}` : 'Now is a good time to leave'}</h3><div class="group">` + a.options.map(o => `<div class="info"><div>Leave ${t12(o.depart)}</div><span class="sub">${fmtT(o.eta_s)}, there at ${t12(o.arrive)}</span></div>`).join('') + '</div>'); };
 }
+// kg of CO2: grams while it is little
+const fmtCO2 = kg => kg < .995 ? `${Math.round(kg * 100) * 10} g` : `${kg < 99.5 ? kg.toFixed(1) : Math.round(kg).toLocaleString()} kg`;
+const co2Line = kg => kg == null ? '' : `<small class="co2">${ic('leaf')}${kg ? fmtCO2(kg) + ' CO₂' : 'No CO₂'}</small>`;
 const SKEL = '<div class="skel"></div><div class="skel s2"></div><div class="skel"></div><div class="skel s2"></div>';
 function showTransit(r) {
   lyRoute.clearLayers();
@@ -595,7 +598,7 @@ function showTransit(r) {
   const leg = l => l.type === 'ride' ? ['bus', `<span class="line" style="background:${col(l.line)}">${esc(l.line)}</span><br>${esc(l.from)} to ${esc(l.to)} <span class="sub">${l.stops ? l.stops + ' stops' : ''}</span>`]
     : l.type === 'wait' ? ['clock', `Wait for ${esc(l.line)} at ${esc(l.at)}`] : l.type === 'transfer' ? ['arrows-down-up', `Change to ${esc(l.to)}`]
     : [l.type === 'bicycle' ? 'bicycle' : 'person-simple-walk', `${l.type === 'bicycle' ? 'Cycle' : 'Walk'}${l.to ? ' to ' + esc(l.to) : ''}`];
-  sheet(`<div class="group"><div class="route"><div><span class="big">${fmtT(r.eta_s)}</span><small><b>${clock(r.eta_s)}</b> arrival${r.fare_pkr ? ' · Rs ' + r.fare_pkr : ''}</small></div></div></div>
+  sheet(`<div class="group"><div class="route"><div><span class="big">${fmtT(r.eta_s)}</span><small><b>${clock(r.eta_s)}</b> arrival${r.fare_pkr ? ' · Rs ' + r.fare_pkr : ''}</small>${co2Line(r.co2_kg)}</div></div></div>
     <div class="group">${r.legs.map(l => { const [i, t] = leg(l); return `<div class="leg">${ic(i)}<div>${t}</div><span class="sub">${fmtT(l.s)}</span></div>`; }).join('')}</div>${r.note ? `<div class="note">${esc(r.note)}</div>` : ''}`);
 }
 
