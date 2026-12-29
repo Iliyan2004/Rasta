@@ -1,0 +1,66 @@
+// Who may read and write what on Rasta's shared server (Firestore). Paste into the Firebase console: Firestore Database > Rules > Publish.
+// tests/test_carpool.py tries them out. Everything that is not allowed here is refused.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function me() { return request.auth.uid; }
+    function known() { return request.auth != null; }
+    function text(v, n) { return v is string && v.size() <= n; }
+    function whole(v, a, b) { return v is int && v >= a && v <= b; }
+    function place(v) { return v is list && v.size() == 2 && v[0] is number && v[1] is number; }
+    function only(names) { return request.resource.data.keys().hasOnly(names) && request.resource.data.keys().hasAll(names); }
+    function changes(names) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(names); }
+
+    // the free seats of a route: everybody with the app can see them, only the driver can change or remove them
+    match /offers/{offer} {
+      function o() { return request.resource.data; }
+      allow get: if known();
+      allow list: if known() && request.query.limit <= 30;
+      allow create: if known() && only(['uid', 'name', 'car', 'line', 'cells', 'm', 'leave', 'ends', 'seats', 'rate', 'detour']) && o().uid == me()
+        && text(o().name, 20) && text(o().car, 40) && text(o().line, 20000) && o().cells is list && o().cells.size() <= 1500 && whole(o().m, 0, 4000000)
+        && whole(o().leave, 0, 9000000000000) && o().ends is int && o().ends > request.time.toMillis() && o().ends < request.time.toMillis() + 1209600000
+        && whole(o().seats, 1, 4) && whole(o().rate, 0, 20000) && whole(o().detour, 0, 60);
+      allow update: if known() && resource.data.uid == me() && changes(['seats']) && whole(o().seats, 0, 4);
+      allow delete: if known() && resource.data.uid == me();
+
+      // phone and number plate: for riders the driver said yes to
+      match /private/contact {
+        function driver() { return get(/databases/$(database)/documents/offers/$(offer)).data.uid; }
+        function ask() { return /databases/$(database)/documents/asks/$(offer + '_' + me()); }
+        allow get: if known() && (driver() == me() || exists(ask()) && get(ask()).data.state == 'yes');
+        allow create: if known() && getAfter(/databases/$(database)/documents/offers/$(offer)).data.uid == me() && only(['phone', 'plate'])
+          && text(request.resource.data.phone, 20) && text(request.resource.data.plate, 14);
+        allow delete: if known() && driver() == me();
+      }
+    }
+
+    // somebody asks for a seat: only the two of them can see it
+    match /asks/{ask} {
+      function a() { return request.resource.data; }
+      function offer() { return get(/databases/$(database)/documents/offers/$(a().offer)).data; }
+      allow read: if known() && (resource.data.driver == me() || resource.data.rider == me());
+      allow create: if known() && only(['offer', 'driver', 'rider', 'state', 'name', 'price', 'pick', 'drop', 'at']) && a().rider == me() && ask == a().offer + '_' + me()
+        && a().state == 'asked' && text(a().name, 20) && whole(a().price, 0, 20000) && place(a().pick) && place(a().drop) && a().at is int
+        && offer().uid == a().driver && a().driver != me() && offer().seats > 0;
+      allow update: if known() && changes(['state']) && (
+        resource.data.rider == me() && resource.data.state in ['asked', 'yes'] && a().state == 'gone' ||
+        resource.data.driver == me() && (resource.data.state == 'asked' && a().state in ['yes', 'no'] || resource.data.state == 'yes' && a().state == 'no'));
+      allow delete: if known() && resource.data.driver == me();
+
+      // the exact places and the phone: for the driver only after a yes
+      match /private/exact {
+        function of() { return get(/databases/$(database)/documents/asks/$(ask)).data; }
+        allow get: if known() && (of().rider == me() || of().driver == me() && of().state == 'yes');
+        allow create: if known() && getAfter(/databases/$(database)/documents/asks/$(ask)).data.rider == me() && only(['pick', 'drop', 'phone'])
+          && place(request.resource.data.pick) && place(request.resource.data.drop) && text(request.resource.data.phone, 20);
+        allow delete: if known() && of().driver == me();
+      }
+    }
+
+    // complaints: written by the app, read only in the Firebase console
+    match /reports/{report} {
+      allow create: if known() && only(['by', 'about', 'ride', 'at']) && request.resource.data.by == me() && text(request.resource.data.about, 128)
+        && text(request.resource.data.ride, 64) && request.resource.data.at is int;
+    }
+  }
+}

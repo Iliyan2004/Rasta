@@ -15,6 +15,10 @@ def apart(a, b):
     return math.hypot((a["lat"] - b["lat"]) * 111195, (a["lon"] - b["lon"]) * 111195 * math.cos(math.radians(a["lat"])))
 
 
+# kg of CO2 for a passenger-kilometre in a bus: US EPA, 0.054 kg a mile. Pakistan has no figure of its own; its fuller buses should do better.
+BUS_CO2 = 0.034
+
+
 class Transit:
     def __init__(self, eng, lines):
         self.eng = eng
@@ -103,6 +107,7 @@ class Transit:
                     "note": None if running else "No bus or metro line runs here at this hour"}
         ln, i, te = best_end
         legs, coords, node, fare_lines = [{"type": "walk", "to": self.lines[ln]["stations"][i]["name"], "s": te}], [], (ln, i), set()
+        ride_m = 0.0
         while True:
             p = prev[node]
             st = self.lines[node[0]]["stations"][node[1]]
@@ -116,7 +121,7 @@ class Transit:
                              "to": st["name"], "s": p[2]})
                 seg = list(self.ride_time(node[0], min(a, b), ctx)[1])
                 if b < a: seg = seg[::-1]          # riding towards lower-numbered stations
-                coords = seg + coords
+                coords = seg + coords; ride_m += sum(apart(dict(lat=p[0], lon=p[1]), dict(lat=q[0], lon=q[1])) for p, q in zip(seg, seg[1:]))
             else:
                 legs.append({"type": "transfer", "to": f'{node[0]} @ {st["name"]}', "s": p[2]})
                 fare_lines.add(node[0])
@@ -130,6 +135,6 @@ class Transit:
             else:
                 merged.append(dict(l, stops=1) if l["type"] == "ride" else l)
         fare = sum(self.lines[l]["fare"] for l in fare_lines)
-        return {"mode": "transit", "eta_s": best_total, "fare_pkr": fare, "legs": merged, "coords": coords,
+        return {"mode": "transit", "eta_s": best_total, "fare_pkr": fare, "co2_kg": ride_m / 1000 * BUS_CO2, "legs": merged, "coords": coords,
                 "walk_only_s": walk_direct["eta_s"] if walk_direct else None,
                 "note": "station positions partly approximate (data/transit_lines.json)"}

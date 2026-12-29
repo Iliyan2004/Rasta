@@ -32,7 +32,7 @@ function openSettings() {
   on('floatSel', e => { S.window = e.checked; saveS(); });
   on('shareData', e => { S.share = e.checked; saveS(); }); on('simGps', e => { S.sim = e.checked; saveS(); });
   on('myCarBtn', () => MyCar.open());
-  hold($('delData'), 'erase your places, trips and everything learned', async () => { await API(`forget?driver=${encodeURIComponent(S.driver)}`); localStorage.clear(); location.reload(); }, 2000);
+  hold($('delData'), 'erase your places, trips and everything learned', async () => { if (Carpool.ride) await Carpool.cancel(); await API(`forget?driver=${encodeURIComponent(S.driver)}`); localStorage.clear(); location.reload(); }, 2000);
   if ($('vehCol')) $('vehCol').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.vehColour = b.dataset.c; saveS(); $('vehCol').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };
   $('appearance').onclick = e => { const b = e.target.closest('button'); if (!b) return; $('appearance').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     S.dark = b.dataset.t === 'auto' ? null : b.dataset.t === 'dark'; saveS(); S.dark === null ? autoDark() : setDark(S.dark); };

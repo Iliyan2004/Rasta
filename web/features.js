@@ -16,9 +16,10 @@ function renderStops() {
   stops.forEach((p, i) => {
     const f = document.createElement('div'); f.className = 'field stopfield';
     f.innerHTML = `<span class="dot stop">${i + 1}</span><input placeholder="Add stop" value="${p ? esc(p.name) : ''}">
-      ${i ? `<button class="mini" data-a="up" aria-label="Move up">${ic('arrow-up')}</button>` : ''}<button class="mini" data-a="x" aria-label="Remove stop">${ic('x')}</button>`;
+      ${p && p.ride ? '' : `${i ? `<button class="mini" data-a="up" aria-label="Move up">${ic('arrow-up')}</button>` : ''}<button class="mini" data-a="x" aria-label="Remove stop">${ic('x')}</button>`}`;      // who comes along is decided in the carpool
     fields.insertBefore(f, toField);
     const inp = f.querySelector('input');
+    if (p && p.ride) { inp.readOnly = true; return; }
     searchInto(inp, $('dirSuggest'), pl => { stops[i] = pl; inp.value = pl.name; computeRoutes(); }, recents);
     f.querySelector('[data-a=x]').onclick = () => { stops.splice(i, 1); renderStops(); computeRoutes(); };
     if (i) f.querySelector('[data-a=up]').onclick = () => { [stops[i - 1], stops[i]] = [stops[i], stops[i - 1]]; renderStops(); computeRoutes(); };
@@ -34,7 +35,7 @@ async function planStops(o, via, dest) {   // via: places to pass on the way; nu
   return r;
 }
 function chain(legs, names) {   // join leg routes into one navigable route
-  const out = {coords: [], steps: [], traffic: [], alerts: [], lane_runs: [], levels: [], z_prof: [], via: [], eta_s: 0, km: 0, features: {fuel_pkr: 0}, parking_s: legs[legs.length - 1].parking_s || 0, stops: names};
+  const out = {coords: [], steps: [], traffic: [], alerts: [], lane_runs: [], levels: [], z_prof: [], via: [], eta_s: 0, km: 0, features: {fuel_pkr: 0, co2_kg: 0}, parking_s: legs[legs.length - 1].parking_s || 0, stops: names};
   let d0 = 0;
   legs.forEach((r, i) => {
     out.coords.push(...(i ? r.coords.slice(1) : r.coords));
@@ -48,7 +49,7 @@ function chain(legs, names) {   // join leg routes into one navigable route
     out.alerts.push(...(r.alerts || []));
     ['lane_runs', 'z_prof'].forEach(k => out[k].push(...(r[k] || []).map(x => [x[0] + d0, ...x.slice(1)])));
     out.levels.push(...(r.levels || []).map(e => Object.assign({}, e, {s: e.s + d0})));
-    out.eta_s += r.eta_s; out.km += r.km; out.features.fuel_pkr += (r.features && r.features.fuel_pkr) || 0; d0 += r.km * 1000;
+    out.eta_s += r.eta_s; out.km += r.km; for (const k in out.features) out.features[k] += (r.features && r.features[k]) || 0; d0 += r.km * 1000;
   });
   return out;
 }
@@ -126,7 +127,12 @@ function withWalk(r) {
 }
 function destPin(r) { if (to) L.marker([to.lat, to.lon], {interactive: false, icon: L.divIcon({iconSize: [30, 42], iconAnchor: [15, 42], html: `<div class="pin${r && r.dest_off ? ' off' : ''}"></div>`})}).addTo(lyRoute); }
 const _NavStart = Nav.start.bind(Nav);
-Nav.start = function (r) { r = withWalk(r); _NavStart(r); destPin(r); };
+// what was driven before a new route took over belongs to the same trip
+const part = n => { const m = n.cur(), F = n.route.features || {}; return {m, co2: (F.co2_kg || 0) * Math.min(1, m / Math.max(1, n.total))}; };
+Nav.start = function (r) {
+  const a = this.active && this.route ? part(this) : null; this.past = a ? {m: this.past.m + a.m, co2: this.past.co2 + a.co2} : {m: 0, co2: 0};
+  r = withWalk(r); _NavStart(r); destPin(r);
+};
 setInterval(() => {   // swap the 3D vehicle for a walking person after parking
   if (!Nav.active || !Nav.route.parkAt) return;
   const walking = Nav.cur() > Nav.route.parkAt - 5, want = walking ? 'person' : vehModel();
@@ -215,10 +221,10 @@ function placeExtras(p, d) {
 // =================================================================== 5. timeline + 6. parking
 const _stop = Nav.stop.bind(Nav);
 Nav.stop = function (arrived) {
-  const r = this.route, t0 = this.t0, done = this.cur ? this.cur() : this.s;
+  const r = this.route, t0 = this.t0, a = r ? part(this) : null, done = a ? this.past.m + a.m : 0;
   if (r && t0 && done > 100 && !this.simulating) {      // a demo drive is not a trip
     const tl = LS.get('timeline', []);
-    tl.unshift({ts: t0, end: Date.now() / 1000, to: to ? to.name : 'Trip', km: +(done / 1000).toFixed(2), mode, arrived: !!arrived,
+    tl.unshift({ts: t0, end: Date.now() / 1000, to: to ? to.name : 'Trip', km: +(done / 1000).toFixed(2), co2: +(this.past.co2 + a.co2).toFixed(3), mode, arrived: !!arrived,
       c: r.coords.filter((_, i) => i % Math.ceil(r.coords.length / 300) === 0)});
     LS.set('timeline', tl.slice(0, 300));
   }
@@ -231,7 +237,7 @@ function showTimeline() {
   tl.forEach((t, i) => { const d = new Date(t.ts * 1000).toDateString(); (day[d] = day[d] || []).push([t, i]); });
   const icon = {motorcycle: 'motorcycle', walk: 'person-simple-walk', bicycle: 'bicycle'};
   sheet('<div class="title"><h2>My trips</h2></div>' + Object.entries(day).map(([d, a]) => `<h3>${d === new Date().toDateString() ? 'Today' : new Date(d).toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'long'})}</h3><div class="group">` + a.map(([t, i]) =>
-    `<button class="row" data-i="${i}"><i class="disc" style="background-color:var(--blue)">${ic(icon[t.mode] || 'car-profile')}</i><span class="t"><b>${esc(t.to)}</b><small>${new Date(t.ts * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})} · ${fmtT(t.end - t.ts)} · ${t.km} km</small></span></button>`).join('') + '</div>').join(''));
+    `<button class="row" data-i="${i}"><i class="disc" style="background-color:var(--blue)">${ic(icon[t.mode] || 'car-profile')}</i><span class="t"><b>${esc(t.to)}</b><small>${new Date(t.ts * 1000).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'})} · ${fmtT(t.end - t.ts)} · ${t.km} km${t.co2 ? ` · ${fmtCO2(t.co2)} CO₂` : ''}</small></span></button>`).join('') + '</div>').join(''));
   $('sheetBody').querySelectorAll('.row').forEach(el => el.onclick = () => {
     const t = tl[+el.dataset.i]; lyRoute.clearLayers(); if (!t.c || t.c.length < 2) return;
     L.polyline(t.c, {color: '#fff', weight: 10}).addTo(lyRoute); L.polyline(t.c, {color: tint().route, weight: 7}).addTo(lyRoute); $('sheet').stop(.5); fitAbove(t.c); });

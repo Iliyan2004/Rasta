@@ -1,7 +1,7 @@
 # Rasta for iPhone: navigation for all of Pakistan
 
 An iPhone app and nothing else. The whole country is inside the app (about 400 MB): the map with its streets, water, parks and hills, every road
-(2.8 million pieces), 396,000 places, 51 million buildings in 3D, 3D roads, search and routing. All of it works without internet.
+(2.8 million pieces), 396,000 places, 51 million buildings in 3D, 3D roads, search and routing. All of it works without internet; only carpool needs it.
 Internet adds live traffic, today's weather and pictures from above.
 
 ## Put it on your iPhone
@@ -27,12 +27,13 @@ know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the s
 | `App/` | the iPhone side in Swift: start-up, location, voice, sharing, reminders, and guidance while another app is in front |
 | `Card/` | the card on the lock screen during a drive |
 | `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone, `google.js` adds Google's places and live traffic (private tests only; needs your own Google key, entered in the app's settings) |
+| `web/carpool.js`, `server/` | carpool: offering and asking for seats; `server/firestore.rules` says who may read what on the shared server (Firebase, free plan). Its project goes into `data/map_config.json` as `"carpool": {"project": …, "key": …}`; without it the screens show examples |
 | `engine/` | the engine in Python. `main.py` starts it, `server.py` answers the screens, `world.py` loads the streets you need, `core.py` has the travel-time model and routes |
 | `rust/cch/` | the fast router; built copies for iPhone and simulator are in `libraries/Router.xcframework` |
 | `data/` | the country, ready to use: `roads.bin`, `scenery.bin` (3D roads), `places.bin`, `words.bin` (search), `buildings.bin`, `map.bin` (the background map), `hills.bin`: columns of numbers in small packed blocks (`engine/pack.py`), unpacked only where you are. Made by `tools/`, or downloaded ready-made by `install.command`; only `transit_lines.json`, `secrets.json` and `map_config.json` are edited by hand |
 | `libraries/` | `get.sh` downloads Python, NumPy and Requests for iPhone; `embed.sh` puts them into the app |
 | `tools/` | downloads the map data (`fetch_data.py`) and turns it into `data/` (`prepare.py`, `buildings.py`, `basemap.py`, `hillmap.py`); `source/` has the raw files and your street survey |
-| `tests/` | checks of routes, search, learning and the server: `python3 tests/test_rasta.py`; that every road is painted: `python3 tests/test_roads.py` |
+| `tests/` | checks of routes, search, learning and the server: `python3 tests/test_rasta.py`; that every road is painted: `python3 tests/test_roads.py`; the rules of the shared server: `tests/test_carpool.py` |
 | `web/tour.js` | a test run on the phone itself: demo drives in 9 places, with the pictures per second it measured |
 
 ## Refresh the map data

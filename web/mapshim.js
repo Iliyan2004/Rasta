@@ -6,7 +6,7 @@
   // phones (iPhone Safari above all) get far less memory / GPU than a desktop tab: a lighter build there
   window.LITE = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent)) || /[?&]lite=1/.test(location.search);
   const cfg = new XMLHttpRequest(); cfg.open('GET', '/api/config', false); cfg.send();   // token before the map is created
-  GL.accessToken = JSON.parse(cfg.responseText).mapbox_token;
+  window.CFG = JSON.parse(cfg.responseText); GL.accessToken = CFG.mapbox_token;
   let MAP = null, uid = 0;
   const PXM = Style.PXM;
   // weight = metres. Exact true scale from z16 (px per metre doubles each zoom); below z14 a readable minimum
