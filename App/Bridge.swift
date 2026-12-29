@@ -118,6 +118,7 @@ extension Bridge: WKScriptMessageHandler {
         case "locate": locate()
         case "drive": drive(m["route"] as? [String: Any])
         case "at": if front, let guide, guide.demo, let s = m["s"] as? Double { if let p = m["pace"] as? [Double], p.count == 2 { guide.set(pace: p) }; guide.reach(s); show.update(guide.ride, front: true) }
+        case "times": if let guide { guide.set(times: m["times"]); show.update(guide.ride, front: front) }
         case "speak": if front, let text = m["text"] as? String { voice.say(text, in: m["lang"] as? String ?? "en-GB") }
         case "share": share(m)
         case "remind": remind(m)

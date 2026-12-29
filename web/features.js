@@ -269,7 +269,9 @@ $('chips').onclick = async e => {
   // around you, or around the middle of the map when you are looking somewhere else
   const c = map.getCenter(); n.from = dist(me, [c.lat, c.lng]) > 15000 && map.getZoom() > 9 ? [c.lat, c.lng] : me;
   sheet(SKEL);
-  n.items = await API(`nearby?o=${n.from}&kind=${n.kind}&vehicle=${S.vehicle}&limit=30`).catch(() => []); if (near === n) renderNearby();
+  n.items = await API(`nearby?o=${n.from}&kind=${n.kind}&vehicle=${S.vehicle}&limit=30`).catch(() => []); if (near !== n) return; renderNearby();
+  if (Google.on()) { const g = await Google.find({fuel: 'petrol station', cng: 'CNG station', ev: 'EV charging station', market: 'shops', metro: 'metro station', rest: 'rest area'}[n.kind] || n.label, n.from, 15, 5000);
+    if (g && near === n && state === 'explore' && !$('sheet').hidden) { n.items = n.items.concat(g.filter(x => !n.items.some(y => Google.same(x, y)))).sort((x, y) => dist(n.from, [x.lat, x.lon]) - dist(n.from, [y.lat, y.lon])); if (!place) renderNearby(); } }
 };
 function renderNearby() {
   let a = near.items.slice();
@@ -278,15 +280,15 @@ function renderNearby() {
   if (near.filter === 'cheap') a = a.filter(p => p.price).sort((x, y) => x.price - y.price);
   const k = nearKind(near.kind); lyPOI.clearLayers();
   a.slice().reverse().forEach(p => L.circleMarker([p.lat, p.lon], {icon: k, radius: 8, color: '#fff', weight: 2, fillColor: '#ff453a', fillOpacity: 1}).bindTooltip(p.name)
-    .on('click', () => openPlace({name: p.name, sub: near.label, lat: p.lat, lon: p.lon, cat: 'poi'})).addTo(lyPOI));
+    .on('click', () => openPlace({name: p.name, sub: near.label, lat: p.lat, lon: p.lon, cat: 'poi', gid: p.gid})).addTo(lyPOI));
   if (a.length) fitAbove(a.slice(0, 12).map(p => [p.lat, p.lon]).concat([near.from]));
   const fl = [['near', 'Nearest'], ['open', 'Open now'], ['top', 'Top rated']].concat(['fuel', 'cng'].includes(near.kind) ? [['cheap', 'Cheapest']] : []);
   sheet(`<div class="title" style="margin:0"><h2>${esc(near.label)}</h2></div><div class="filters">${fl.map(([f, l]) => `<button data-f="${f}" class="chip ${near.filter === f ? 'on' : ''}">${l}</button>`).join('')}</div>` +
     (a.length ? '<div class="group">' + a.map((p, i) => { const o = openNow(p.hours);
       return rowHTML(i, k, p.name, [p.rating && `<span class="stars">★</span> ${p.rating}`, o ? `<span class="${/^Open/.test(o) ? 'open' : 'closed'}">${esc(o)}</span>` : near.filter === 'open' && 'Hours unknown', p.price && `Rs ${p.price}`, fmtD(dist(me, [p.lat, p.lon]))].filter(Boolean).join(' · '),
-        `<span class="r">${fmtT(p.time_s)}</span>`); }).join('') + '</div>' : `<div class="empty">${near.filter === 'near' ? 'None mapped around here' : 'Nothing matches this'}</div>`), $('sheet').hidden ? .5 : $('sheet').at);
+        `<span class="r">${p.gid ? 'Google' : fmtT(p.time_s)}</span>`); }).join('') + '</div>' : `<div class="empty">${near.filter === 'near' ? 'None mapped around here' : 'Nothing matches this'}</div>`), $('sheet').hidden ? .5 : $('sheet').at);
   $('sheetBody').querySelectorAll('[data-f]').forEach(b => b.onclick = () => { near.filter = b.dataset.f; renderNearby(); });
-  $('sheetBody').querySelectorAll('.row').forEach(el => el.onclick = () => { const p = a[+el.dataset.i]; openPlace({name: p.name, sub: near.label, lat: p.lat, lon: p.lon, cat: 'poi'}); });
+  $('sheetBody').querySelectorAll('.row').forEach(el => el.onclick = () => { const p = a[+el.dataset.i]; openPlace({name: p.name, sub: near.label, lat: p.lat, lon: p.lon, cat: 'poi', gid: p.gid}); });
 }
 
 // =================================================================== 11. hazards ahead: checkpoints, crashes, closures, speed cameras

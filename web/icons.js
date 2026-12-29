@@ -109,7 +109,7 @@ const Icons = (() => {
     home: ['house', '#2b50ff'], work: ['briefcase', '#a2845e'], car: ['car-profile', '#2b50ff'], recent: ['clock', '#8e8e93'], star: ['star', '#f2b600'], flag: ['flag', '#30a46c'], list: ['list-bullets', '#8e8e93'],
     accident: ['car', '#ff3b30'], closure: ['barricade', '#ff3b30'], flooding: ['waves', '#2b50ff'], construction: ['traffic-cone', '#f5820b'], jam: ['car-profile', '#ff9500'], hazard: ['warning', '#ff9500'],
   };
-  const RULES = [[/\b(cng)\b/, 'cng'], [/\bev\b|charging/, 'ev'], [/fuel|petrol|\bpso\b|shell|attock/, 'fuel'], [/pharm|chemist/, 'pharmacy'], [/hospital|clinic|medical|doctor|health|dentist/, 'hospital'], [/mosque|masjid|worship|islamic/, 'mosque'],
+  const RULES = [[/\b(cng)\b/, 'cng'], [/\bev\b|charging/, 'ev'], [/fuel|petrol|\bgas station|filling station|\bpso\b|shell|attock/, 'fuel'], [/pharm|chemist/, 'pharmacy'], [/hospital|clinic|medical|doctor|health|dentist/, 'hospital'], [/mosque|masjid|worship|islamic/, 'mosque'],
     [/\batm\b|bank/, 'atm'], [/cafe|coffee|\btea\b|chai|bakery/, 'cafe'], [/restaurant|food|dhaba|biryani|grill|pizza|burger|kitchen|bbq|karahi/, 'restaurant'], [/hotel|guest|motel|hostel|lodging|\binn\b/, 'hotel'],
     [/airport|aerodrome/, 'airport'], [/railway|train/, 'train'], [/camera/, 'camera'], [/police|checkpoint/, 'police'], [/toll/, 'toll'], [/rest area|service area/, 'rest'], [/parking/, 'parking'],
     [/\bpark\b|garden|playground/, 'park'], [/school|college|universit|academy|education/, 'school'], [/mall|shop|store|market|super|mart|bazaar|bazar/, 'shop'], [/\bbus\b|metro|station|\bstop\b/, 'transit'],
