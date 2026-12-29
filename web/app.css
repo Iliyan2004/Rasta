@@ -250,7 +250,7 @@ input[type=color]{width:34px;height:34px;padding:0;border-radius:50%;overflow:hi
   .sheet,#navTop,#faster,#poolAsk{left:max(10px,env(safe-area-inset-left));right:auto;width:min(390px,46vw);margin:0}
   .sheet{max-height:calc(100vh - 12px)!important;border-radius:24px 24px 0 0}.panel{max-height:calc(100vh - 12px)}
   #navBottom{max-height:calc(100vh - 12px)}.turn{min-height:78px;padding:10px 16px 8px 12px}.mIcon svg{width:52px;height:52px}.mDist{font-size:34px}.eta{gap:12px}.eta .main b{font-size:32px}.eta b{font-size:19px}.end{height:46px;padding:0 16px}
-  #fabs,#navFabs{bottom:14px;right:max(12px,env(safe-area-inset-right))}#speed{left:auto;right:calc(max(12px,env(safe-area-inset-right)) + 138px);bottom:14px;flex-direction:row}body.navigating #compass{left:auto;right:max(12px,env(safe-area-inset-right));bottom:80px}
+  #fabs,#navFabs{bottom:14px;right:max(12px,env(safe-area-inset-right))}#speed{left:auto;right:calc(max(12px,env(safe-area-inset-right)) + 204px);bottom:14px;flex-direction:row}#navFabs:has(#recenterBtn:not([hidden]))~#speed{right:calc(max(12px,env(safe-area-inset-right)) + 270px)}body.navigating #compass{left:auto;right:max(12px,env(safe-area-inset-right));bottom:80px}
   #badge{left:auto;right:max(76px,calc(env(safe-area-inset-right) + 64px))}#faster,#poolAsk{bottom:100px}
   #navFabs{flex-direction:row}
 }

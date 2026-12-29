@@ -44,13 +44,13 @@ const LAYERS = [['signals', 'Signals', 'traffic-signal', '#e08a00'], ['tolls', '
   ['bus_stops', 'Bus stops', 'bus', '#0fa8a0'], ['parking', 'Parking', 'letter-circle-p', '#2b50ff']];
 S.layers = Object.assign({signals: true}, S.layers);
 const lyGroups = {}, LDEF = Object.fromEntries(LAYERS.map(([k, ...l]) => [k, l]));
-$('layersBtn').onclick = () => {
+$('layersBtn').onclick = $('navLayersBtn').onclick = () => {
   const kinds = [['default', 'def', 'Map'], ['satellite', 'sat', 'Satellite']];
   const el = panel('layersPanel', 'Map', `<div class="maptypes">${kinds.map(([k, c, n]) => `<button data-k="${k}" class="${k === (S.mapKind || 'default') ? 'on' : ''}"><i class="${c}"></i>${n}</button>`).join('')}</div>
     <div class="group">${setRow('car-profile', '#f5820b', 'Slow traffic', toggle('lyTraffic', S.traffic), '', 'label')}${setRow('bus', '#0fa8a0', 'Metro and bus lines', toggle('lyTransit', lyTransit.on_), '', 'label')}</div>
     <h3>Show on the map</h3><div class="picks">${LAYERS.map(([k, n, icon, col]) => `<button data-ly="${k}" aria-pressed="${!!S.layers[k]}" style="--c:${col}">${ic(icon)}${n}</button>`).join('')}</div>`);
-  el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { el.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); S.mapKind = b.dataset.k; saveS(); map.setKind(S.mapKind); });
-  $('lyTraffic').onchange = e => { S.traffic = e.target.checked; saveS(); if (state === 'explore') { map.setLiveTraffic(S.traffic); S.traffic ? (lyTraffic.addTo(map), loadTraffic()) : lyTraffic.remove(); } };
+  el.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { el.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('on', x === b)); S.mapKind = b.dataset.k; saveS(); map.setKind(S.mapKind); if (Nav.active) closePanels(); });      // on the way one tap is enough
+  $('lyTraffic').onchange = e => { S.traffic = e.target.checked; saveS(); map.setLiveTraffic(S.traffic); if (state === 'explore') S.traffic ? (lyTraffic.addTo(map), loadTraffic()) : lyTraffic.remove(); };
   $('lyTransit').onchange = e => showLines(e.target.checked);
   el.querySelectorAll('[data-ly]').forEach(b => b.onclick = () => { const k = b.dataset.ly, on = S.layers[k] = !S.layers[k]; b.setAttribute('aria-pressed', on); saveS(); loadLayer(k, on); if (on && map.getZoom() < 12.5) toast('Zoom in to see this'); });
 };
