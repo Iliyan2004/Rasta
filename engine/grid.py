@@ -12,11 +12,6 @@ class Grid:
         self.order = np.argsort(key, kind="stable").astype(np.int32)
         self.key = key[self.order]                          # only squares with points in them take memory: the map is a whole country
 
-    @classmethod
-    def ready(cls, P, key, lo, shape, cell):
-        """From points that are already sorted by square (the router library does that for a whole window of roads)."""
-        g = cls.__new__(cls); g.P, g.key, g.lo, g.shape, g.cell, g.n, g.order = P, key, np.array(lo), np.array(shape), cell, len(P), None; return g
-
     def _near(self, p, r):
         """(squared distances, indices) of the points within r."""
         a = np.floor((np.asarray(p, float) - r - self.lo) / self.cell).astype(int).clip(0)
@@ -24,8 +19,7 @@ class Grid:
         if (a > b).any(): return np.zeros(0), np.zeros(0, int)
         row = np.arange(a[0], b[0] + 1) * self.shape[1]
         i, j = np.searchsorted(self.key, row + a[1]), np.searchsorted(self.key, row + b[1] + 1)
-        of = (lambda x, y: np.arange(x, y)) if self.order is None else (lambda x, y: self.order[x:y])
-        ids = np.concatenate([of(x, y) for x, y in zip(i.tolist(), j.tolist())]); q = self.P[ids].astype(np.float64)
+        ids = np.concatenate([self.order[x:y] for x, y in zip(i.tolist(), j.tolist())]); q = self.P[ids].astype(np.float64)
         d = (q[:, 0] - p[0]) ** 2 + (q[:, 1] - p[1]) ** 2; ok = d <= r * r
         return d[ok], ids[ok]
 
@@ -42,3 +36,19 @@ class Grid:
         o = np.argsort(d, kind="stable")[:k]; d, i = np.sqrt(d[o]), i[o]
         if k == 1: return (float(d[0]), int(i[0])) if len(d) else (np.inf, self.n)
         return np.r_[d, np.full(k - len(d), np.inf)], np.r_[i, np.full(k - len(i), self.n)].astype(int)
+
+
+class Squares(Grid):
+    """Points that the router library has already sorted by square, for a whole window of roads: 4 bytes each, their place within the square in
+    65535ths (4 mm); `key` lists the squares that have any, `first` where each one's points begin."""
+    def __init__(self, xy, key, first, lo, shape, cell): self.xy, self.key, self.first, self.lo, self.shape, self.cell, self.n = xy, key, first, np.array(lo), np.array(shape), cell, len(xy)
+
+    def _near(self, p, r):
+        p = np.asarray(p, float); a = np.floor((p - r - self.lo) / self.cell).astype(int).clip(0); b = np.minimum(np.floor((p + r - self.lo) / self.cell).astype(int), self.shape - 1)
+        if (a > b).any(): return np.zeros(0), np.zeros(0, int)
+        row = np.arange(a[0], b[0] + 1) * self.shape[1]; i, j = np.searchsorted(self.key, row + a[1]), np.searchsorted(self.key, row + b[1] + 1)
+        sq = np.concatenate([np.arange(x, y) for x, y in zip(i.tolist(), j.tolist())]); n = self.first[sq + 1] - self.first[sq]
+        if not n.sum(): return np.zeros(0), np.zeros(0, int)
+        ids = np.arange(n.sum()) + np.repeat(self.first[sq] - np.r_[0, np.cumsum(n)[:-1]], n); corner = np.stack(np.divmod(self.key[sq], self.shape[1]), 1)
+        d = (((np.repeat(corner, n, 0) + self.xy[ids] / 65535.0) * self.cell + self.lo - p) ** 2).sum(1); ok = d <= r * r
+        return d[ok], ids[ok]

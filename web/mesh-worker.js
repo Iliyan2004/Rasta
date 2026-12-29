@@ -366,12 +366,12 @@ function buildStructs(items, C, W) {
     return false; };
   const onDeck = (me, x, y, z, pri, pad = 0) => {
     const cx = Math.floor(x / 4), cy = Math.floor(y / 4);
-    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (const [o, q] of grid.get((cx + a + 20000) * 40000 + cy + b + 20000) || []) {
+    for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const l = grid.get((cx + a + 20000) * 40000 + cy + b + 20000); if (l) for (const [o, q] of l) {
       if (o === me || pri && (o.prio < me.prio || o.prio === me.prio && o.i < me.i)) continue;
       if (Math.abs(q.z - z) > 1.8) continue;
       const dx = x - q.x, dy = y - q.y, lat = Math.abs(dx * q.rx + dy * q.ry), lon = Math.abs(dx * q.ry - dy * q.rx);
       if (lat < q.hw + pad && lon <= STEP * .75) return true;
-    }
+    } }
     return false;
   };
   // gore areas: where a ramp runs inside another deck's footprint a little below it (it is really still on that deck),
@@ -385,11 +385,11 @@ function buildStructs(items, C, W) {
       D.forEach((p, i) => {
         if (p.z <= .3 || !near(st, p)) return;
         const cx = Math.floor(p.x / 4), cy = Math.floor(p.y / 4);
-        for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) for (const [o, q] of grid.get((cx + a + 20000) * 40000 + cy + b + 20000) || []) {
+        for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const l = grid.get((cx + a + 20000) * 40000 + cy + b + 20000); if (l) for (const [o, q] of l) {
           if (o === st || q.z <= p.z + .05 || q.z - p.z > 3.2 || !linked(st, o)) continue;   // only a ramp joined to that deck
           const dx = p.x - q.x, dy = p.y - q.y, lat = Math.abs(dx * q.rx + dy * q.ry), lon = Math.abs(dx * q.ry - dy * q.rx);
           if (lat < q.hw - p.hw * .25 && lon <= STEP) { d[i] = Math.max(d[i], q.z - p.z); any = true; }
-        }
+        } }
       });
       if (!any) continue;
       const ds = i => Math.hypot(D[i].x - D[i - 1].x, D[i].y - D[i - 1].y);
