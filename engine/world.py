@@ -6,7 +6,7 @@ in a second or two and takes over; questions already being answered finish on th
 Roads have a fixed number (gid) in the files and a local one inside a window (e). Everything that is remembered (learned speeds,
 reports, the route you are driving) uses the fixed number.
 """
-import gc, json, math, os, threading, time, weakref
+import gc, json, math, os, threading, time, weakref, zlib
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 import numpy as np
@@ -66,6 +66,7 @@ class World:
 
     def __init__(self):
         self.pack = Pack(os.path.join(D, "roads.bin")); m = self.meta = self.pack.meta; self.n_roads, self.n_nodes, self.text = m["roads"], m["nodes"], m["text"]
+        with open(os.path.join(D, "roads.bin"), "rb") as fh: self.stamp = f"{zlib.crc32(fh.read(1 << 20)):08x}{os.path.getsize(fh.name) & 0xffff:04x}"      # phones with the same map have the same road numbers
         self.tiles = np.array(m["tiles"])                                                       # south, west, north, east, first road, end
         self.backbone = np.cumsum(self.pack(0, "road"))      # block 0 holds the main roads, block i + 1 the other roads of tile i
         self.lock, self.used, self.eng = threading.Lock(), {}, None                             # tile -> when it was last asked for

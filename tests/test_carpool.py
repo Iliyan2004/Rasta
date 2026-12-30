@@ -7,15 +7,15 @@ HOST, DOCS = os.environ.get("FIRESTORE", "127.0.0.1:8089"), "projects/rasta-test
 NOW = int(time.time() * 1000)
 
 
-def token(uid):
+def token(uid, mail=None):
     p = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")
     t = int(time.time())
-    return f'{p(dict(alg="none", typ="JWT"))}.{p(dict(iss="https://securetoken.google.com/rasta-test", aud="rasta-test", sub=uid, user_id=uid, iat=t, exp=t + 3600, auth_time=t, firebase=dict(sign_in_provider="anonymous", identities={})))}.'
+    return f'{p(dict(alg="none", typ="JWT"))}.{p(dict(iss="https://securetoken.google.com/rasta-test", aud="rasta-test", sub=uid, user_id=uid, iat=t, exp=t + 3600, auth_time=t, firebase=dict(sign_in_provider="anonymous", identities={}), **(dict(email=mail, email_verified=not mail.startswith('fake')) if mail else {})))}.'
 
 
 def call(uid, path, body=None):
     """The answer, or the refusal's number."""
-    q = urllib.request.Request(f"http://{HOST}/v1/{DOCS}{path}", None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json", **({"Authorization": "Bearer " + token(uid)} if uid else {})})
+    q = urllib.request.Request(f"http://{HOST}/v1/{DOCS}{path}", None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json", **({"Authorization": "Bearer " + token(*uid.split("="))} if uid else {})})
     try: return json.load(urllib.request.build_opener(urllib.request.ProxyHandler({})).open(q, timeout=20))
     except urllib.error.HTTPError as e: return e.code
 

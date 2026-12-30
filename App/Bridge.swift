@@ -28,6 +28,7 @@ final class Bridge: NSObject, ObservableObject {
 
     private let location = CLLocationManager()
     private let voice = Voice()
+    private let login = Login()
     private var guide: Guide?
     private var lastFix: CLLocation?
 
@@ -96,6 +97,15 @@ final class Bridge: NSObject, ObservableObject {
         root.present(sheet, animated: true)
     }
 
+    private func signIn(_ client: String) {
+        Task {
+            var out: [String: String]
+            do { out = ["proof": try await login.google(client: client, over: page?.window)] } catch { out = ["error": (error as? Login.Failed)?.why ?? "no internet"] }
+            guard let json = try? JSONSerialization.data(withJSONObject: out), let text = String(data: json, encoding: .utf8) else { return }
+            _ = try? await page?.evaluateJavaScript("Native.signed(\(text)); 0")
+        }
+    }
+
     /// One reminder at a time; without a text the current one is taken back.
     private func remind(_ message: [String: Any]) {
         let center = UNUserNotificationCenter.current()
@@ -121,6 +131,7 @@ extension Bridge: WKScriptMessageHandler {
         case "times": if let guide { guide.set(times: m["times"]); show.update(guide.ride, front: front) }
         case "speak": if front, let text = m["text"] as? String { voice.say(text, in: m["lang"] as? String ?? "en-GB") }
         case "share": share(m)
+        case "login": if let client = m["client"] as? String { signIn(client) }
         case "remind": remind(m)
         case "theme": dark = m["dark"] as? Bool
         default: break

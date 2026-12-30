@@ -6,7 +6,7 @@ const POST = (p, b) => fetch('/api/' + p, {method: 'POST', body: JSON.stringify(
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
 
 // ------------------------------------------------------------------ settings
-const S = Object.assign({driver: '', vehicle: 'car_petrol', voice: 'ur', share: true, sim: false, dark: null, traffic: true}, LS.get('settings', {}), {sim: false});      // a demo drive is only for now: never on by itself the next time
+const S = Object.assign({driver: '', vehicle: 'car_petrol', voice: 'ur', sim: false, dark: null, traffic: true}, LS.get('settings', {}), {sim: false});      // a demo drive is only for now: never on by itself the next time
 const saveS = () => LS.set('settings', S);
 if (!S.driver) { S.driver = 'u-' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Math.random().toString(36).slice(2, 14)); saveS(); }   // profile id: created once, never typed
 
@@ -244,7 +244,7 @@ function arrived(p) {
 function bearing(a, b) { const y = Math.sin((b[1] - a[1]) * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180);
   const x = Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) - Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.cos((b[1] - a[1]) * Math.PI / 180);
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; }
-drawMe(); startGPS();
+drawMe(); if ($('welcome').hidden) startGPS();
 map.on('rotate', () => { $('compass').hidden = Math.abs(map.getBearing()) < 1 && !Nav.active;
   $('compass').firstChild.style.transform = `rotate(${-map.getBearing()}deg)`; });
 $('compass').onclick = () => { if (Nav.active) { Nav.follow = false; $('recenterBtn').hidden = false; } map.northUp(); };
@@ -714,7 +714,7 @@ const Pace = {near: 1, far: 1, moved: false, still: 0,
 const Nav = {
   active: false, route: null, cum: [], idx: 0, s: 0, off: 0, said: {}, t0: 0, follow: true, muted: false, probe: [], lastReroute: 0, simT: null,
   start(r) {
-    this.active = true; this.route = r; this.idx = 0; this.s = 0; this.sd = 0; Motion.sd = 0; this.fix = null; this.offDist = 0; this.off = 0; this.simulating = false; this.said = {}; this.t0 = this.routeT0 = Date.now() / 1000; this.follow = true; this.probe = [];
+    this.active = true; Live.begin(); this.route = r; this.idx = 0; this.s = 0; this.sd = 0; Motion.sd = 0; this.fix = null; this.offDist = 0; this.off = 0; this.simulating = false; this.said = {}; this.t0 = this.routeT0 = Date.now() / 1000; this.follow = true; this.probe = [];
     const c = r.coords; this.cum = [0]; for (let i = 1; i < c.length; i++) this.cum.push(this.cum[i - 1] + dist(c[i - 1], c[i]));
     this.total = this.cum[this.cum.length - 1]; this.lanes = buildLanes(r, this.cum);
     this.path = null; this.path = smoothPath(this); this.vprof = speedProfile(this);
@@ -746,7 +746,7 @@ const Nav = {
   stop(arrived) {
     Native.drive(null); LS.set('driving', null);
     document.body.classList.remove('intunnel', 'focus'); if (typeof Mesh3D !== 'undefined') Mesh3D.eye = null; map.setDriveLabels(false); Motion.tun = false; if (typeof Mesh3D !== 'undefined') Mesh3D.setNav([]); map.setFocus && map.setFocus(false);
-    this.active = false; this.finalTo = null; tripMenu(false); clearInterval(this.simT); this.flush(true);
+    this.active = false; this.flush(true); Live.end(); this.finalTo = null; tripMenu(false); clearInterval(this.simT);
     if (this.route && this.route.trip_id) {
       if (arrived) POST('trip_done', {trip_id: this.route.trip_id, actual_s: Date.now() / 1000 - this.routeT0, gps: !this.simulating, driver: S.driver});
       else API(`trip_cancel?trip=${this.route.trip_id}`);
@@ -839,7 +839,7 @@ const Nav = {
     if (this.fix) Pace.feed(v / (this.simulating ? 3 : 1), this.expected(s), (now - this.fix.t) / 1000 * (this.simulating ? 3 : 1), this.due(this.total) - this.due(s));
     this.fix = {s, t: now, v: Math.min(v, 45)}; meSpeed = this.fix.v * 3.6 / (this.simulating ? 3 : 1);   // sim runs at 3x
     this.idx = bi; this.s = s; this.offDist = best;
-    if (S.share && !this.simulating) { this.probe.push([p[0], p[1], ts]); if (this.probe.length >= 20) this.flush(false); }
+    if (!this.simulating) { this.probe.push([p[0], p[1], ts]); if (this.probe.length >= 60) this.flush(false); }
     // off-route -> reroute (3 consecutive fixes > 45 m off, at most every 8 s)
     this.off = best > 45 ? this.off + 1 : 0;
     if (this.off >= 3 && Date.now() - this.lastReroute > 8000) return this.reroute();
@@ -945,7 +945,7 @@ const Nav = {
   script() {
     const L_ = lang(), v = t => Native.voice(t, L_), st = this.route.steps, end = s => s.kind === 'arrive' || /^Arrive/.test(s.text || '');
     // for the lock screen and the small window (App/RideShow.swift): the turns, and when each step is reached
-    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, pace: [Pace.near, Pace.far], window: S.window !== false,
+    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, pace: [Pace.near, Pace.far], window: true,
       turns: st.slice(1).map(s => ({at: s.d ?? this.total, kind: end(s) ? 'arrive' : ICON[s.kind] && s.kind !== 'start' ? s.kind : 'straight', road: stepLabel(s)})),
       times: (this.due(0), this.route.dues)};
     if (S.voice === 'off') return base;
@@ -955,9 +955,9 @@ const Nav = {
     return Object.assign(base, {says, lost: v(L_ === 'ur' ? 'آپ راستے پر نہیں ہیں' : 'You left the route. Open Rasta for a new one')});
   },
   flush(done) {
-    if (!S.share || this.probe.length < 4) { if (done) this.probe = []; return; }
+    if (this.probe.length < 4) { if (done) this.probe = []; return; }
     const tr = this.probe.slice(); this.probe = done ? [] : this.probe.slice(-1);
-    POST('probe', {trace: tr, vehicle: MODES[mode].veh ? MODES[mode].veh() : 'car_petrol'}).catch(() => {});
+    const trip = Live.ends(); POST('probe', {trace: tr, trip, vehicle: MODES[mode].veh ? MODES[mode].veh() : 'car_petrol'}).then(r => Live.measured(r, trip)).catch(() => {});
   },
   simulate() {   // demo: drive along the route at the predicted speed (x3)
     clearInterval(this.simT);
