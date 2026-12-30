@@ -6,7 +6,7 @@ const POST = (p, b) => fetch('/api/' + p, {method: 'POST', body: JSON.stringify(
 const LS = {get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set: (k, v) => localStorage.setItem(k, JSON.stringify(v))};
 
 // ------------------------------------------------------------------ settings
-const S = Object.assign({driver: '', vehicle: 'car_petrol', voice: 'ur', share: true, sim: false, dark: null, traffic: true}, LS.get('settings', {}), {sim: false});      // a demo drive is only for now: never on by itself the next time
+const S = Object.assign({driver: '', vehicle: 'car_petrol', voice: 'ur', sim: false, dark: null, traffic: true}, LS.get('settings', {}), {sim: false});      // a demo drive is only for now: never on by itself the next time
 const saveS = () => LS.set('settings', S);
 if (!S.driver) { S.driver = 'u-' + (crypto.randomUUID ? crypto.randomUUID().slice(0, 12) : Math.random().toString(36).slice(2, 14)); saveS(); }   // profile id: created once, never typed
 
@@ -839,7 +839,7 @@ const Nav = {
     if (this.fix) Pace.feed(v / (this.simulating ? 3 : 1), this.expected(s), (now - this.fix.t) / 1000 * (this.simulating ? 3 : 1), this.due(this.total) - this.due(s));
     this.fix = {s, t: now, v: Math.min(v, 45)}; meSpeed = this.fix.v * 3.6 / (this.simulating ? 3 : 1);   // sim runs at 3x
     this.idx = bi; this.s = s; this.offDist = best;
-    if ((S.share || Live.on()) && !this.simulating) { this.probe.push([p[0], p[1], ts]); if (this.probe.length >= 60) this.flush(false); }
+    if (!this.simulating) { this.probe.push([p[0], p[1], ts]); if (this.probe.length >= 60) this.flush(false); }
     // off-route -> reroute (3 consecutive fixes > 45 m off, at most every 8 s)
     this.off = best > 45 ? this.off + 1 : 0;
     if (this.off >= 3 && Date.now() - this.lastReroute > 8000) return this.reroute();
@@ -955,9 +955,9 @@ const Nav = {
     return Object.assign(base, {says, lost: v(L_ === 'ur' ? 'آپ راستے پر نہیں ہیں' : 'You left the route. Open Rasta for a new one')});
   },
   flush(done) {
-    if (!(S.share || Live.on()) || this.probe.length < 4) { if (done) this.probe = []; return; }
+    if (this.probe.length < 4) { if (done) this.probe = []; return; }
     const tr = this.probe.slice(); this.probe = done ? [] : this.probe.slice(-1);
-    const trip = Live.ends(); POST('probe', {trace: tr, trip, learn: S.share, vehicle: MODES[mode].veh ? MODES[mode].veh() : 'car_petrol'}).then(r => Live.measured(r, trip)).catch(() => {});
+    const trip = Live.ends(); POST('probe', {trace: tr, trip, vehicle: MODES[mode].veh ? MODES[mode].veh() : 'car_petrol'}).then(r => Live.measured(r, trip)).catch(() => {});
   },
   simulate() {   // demo: drive along the route at the predicted speed (x3)
     clearInterval(this.simT);

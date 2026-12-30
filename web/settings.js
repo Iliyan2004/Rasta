@@ -45,7 +45,7 @@ function openSettings() {
     <h3>Look</h3><div class="seg" id="appearance">${[['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(([k, n]) => `<button data-t="${k}" class="${k === look ? 'on' : ''}">${n}</button>`).join('')}</div>
     ${Live.can ? `<h3>Everyone on Rasta</h3><div class="group">${setRow('users-three', '#2b50ff', 'Live traffic', toggle('liveOn', Live.on()), '', 'label')}</div>
     <div class="note" style="margin:0 16px 8px">While Rasta is open, your phone shares road speeds and your position without your name, and gets the traffic everybody else measures. Only Rasta's owner can see the moving dots. The start and end of your trips are left out.</div>` : ''}
-    <h3>Learning</h3><div class="group">${setRow('heart', '#30a46c', 'Learn from my drives', toggle('shareData', S.share), '', 'label')}${setRow('play', '#8e8e93', 'Demo drive', toggle('simGps', S.sim), '', 'label')}
+    <h3>Demo and data</h3><div class="group">${setRow('play', '#8e8e93', 'Demo drive', toggle('simGps', S.sim), '', 'label')}
       <button class="row set plain" id="delData" style="color:var(--red)">Hold to forget everything</button></div>
     <div class="note" style="margin:0 16px 8px">What Rasta learns about you stays on this iPhone. A demo drive runs along the route without GPS, three times as fast.</div>`);
   const on = (id, f) => { const e = $(id); if (e) e[e.matches('button') ? 'onclick' : 'onchange'] = () => f(e); };
@@ -53,7 +53,7 @@ function openSettings() {
   on('account', () => Account.open()); on('dSaved', showLists); on('dTimeline', showTimeline); on('dPark', () => { if (LS.get('parking', null)) return showParking(); saveParking(me); closePanels(); showParking(); });
   on('vehSel', e => { S.vehicle = e.value; saveS(); }); on('voiceSel', e => { S.voice = e.value; saveS(); if (e.value !== 'off') speak(e.value === 'ur' ? 'دائیں مڑیں' : 'Turn right'); });
   on('liveOn', e => Live.set(e.checked));
-  on('shareData', e => { S.share = e.checked; saveS(); }); on('simGps', e => { S.sim = e.checked; saveS(); });
+  on('simGps', e => { S.sim = e.checked; saveS(); });
   on('myCarBtn', () => MyCar.open());
   hold($('delData'), 'erase your places, trips and everything learned', async () => { if (Carpool.ride) await Carpool.cancel(); if (Live.on()) await Promise.race([Live.set(false), new Promise(r => setTimeout(r, 4000))]); await API(`forget?driver=${encodeURIComponent(S.driver)}`); localStorage.clear(); location.reload(); }, 2000);
   if ($('vehCol')) $('vehCol').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.vehColour = b.dataset.c; saveS(); $('vehCol').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); };

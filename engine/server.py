@@ -651,7 +651,7 @@ class H(SimpleHTTPRequestHandler):
             if u.path == "/api/probe":
                 trace = F.trim_trace(body["trace"], body["trip"]) if "trip" in body else body["trace"]
                 if trace: know(*[p[:2] for p in (trace[0], trace[len(trace) // 2], trace[-1])])
-                return self.send_json(ENG.live.ingest(trace, Context(), body.get("vehicle", "car_petrol"), body.get("learn", True)))
+                return self.send_json(ENG.live.ingest(trace, Context(), body.get("vehicle", "car_petrol")))
             if u.path == "/api/share":        # what the phones of others measured (web/live.js)
                 return self.send_json(WORLD.state().share(body.get("speeds", []), body.get("usual", {})))
             if u.path == "/api/better":       # while driving: is there a clearly quicker way than the rest of the current route?

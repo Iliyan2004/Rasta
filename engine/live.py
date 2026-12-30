@@ -170,7 +170,7 @@ class LiveTraffic:
         return [(layers[i][0], path[i]) for i in range(len(path))]
 
     # ------------------------------------------------------------------ ingestion
-    def ingest(self, trace, ctx, veh="car_petrol", learn=True):
+    def ingest(self, trace, ctx, veh="car_petrol"):
         """Map-match a GPS trace, derive per-edge observed traversal speeds, update live + historical tables."""
         matched = self.match(trace)
         if not matched or veh not in self.TRAFFIC:       # walkers and cyclists say nothing about traffic
@@ -201,7 +201,6 @@ class LiveTraffic:
                 self.live_ratio[e] = ratio if time.time() - self.live_t[e] > self.LIVE_TTL else (1 - a) * self.live_ratio[e] + a * ratio
                 self.live_t[e] = time.time(); self.live_n[e] = min(self.live_n[e] + 1, 1000); self.keep(e)
                 # historical running mean
-                if not learn: obs.append((int(e), ratio)); self._incident_check(e, ratio); continue
                 h = self.state.hist.setdefault(how, {}).setdefault(int(eng.gid[e]), [1.0, 0])
                 h[0] = (h[0] * h[1] + ratio) / (h[1] + 1); h[1] = min(h[1] + 1, 60000)
                 obs.append((int(e), ratio))
