@@ -53,7 +53,7 @@ The nameless account behind it is new every day. Switching it off removes the do
 Shrink it with `llvm-strip -S libcch_router.a` (not `-x`: Apple's linker crashes on that) and copy it into the matching folder of `libraries/Router.xcframework`.
 
 ## What is not in the repository
-- Keys. Make `data/map_config.json` with `{"mapbox_token": "pk...."}` (a free [Mapbox](https://account.mapbox.com) token; needed to start the map) and `data/secrets.json` with
+- Keys. On a second computer, copy `data/map_config.json` and `data/secrets.json` from the first one, never through a public place. To start afresh, copy `data/map_config.example.json` to `data/map_config.json` and fill it in; the least it needs is `{"mapbox_token": "pk...."}` (a free [Mapbox](https://account.mapbox.com) token; needed to start the map) and `data/secrets.json` with
   `{}` or `{"tomtom": "..."}`. Keep both private: they are copied into the app.
 - The seven large files in `data/`. They are ready-made on the branch [map-data](../../tree/map-data): `install.command` downloads them (380 MB, once), or run `sh tools/get_data.sh`. `tools/fetch_data.py` makes them from the sources.
 

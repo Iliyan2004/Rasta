@@ -1,0 +1,9 @@
+{
+ "mapbox_token": "pk.… (account.mapbox.com > Tokens)",
+ "google_key": "… (console.cloud.google.com > Google Maps Platform > Keys; may stay empty)",
+ "carpool": {
+  "project": "… (Firebase console > Project settings > Project ID)",
+  "key": "… (same page > Web API key)",
+  "google": "….apps.googleusercontent.com (CLIENT_ID in GoogleService-Info.plist)"
+ }
+}
