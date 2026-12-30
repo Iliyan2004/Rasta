@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rasta shows where you are, guides you along the route and learns how fast the roads really are. Your trips stay on this iPhone.</string>
+	<string>Rasta shows where you are, guides you along the route and learns how fast the roads really are. If you join live traffic, road speeds and your position are shared without your name.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

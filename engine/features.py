@@ -154,8 +154,6 @@ def fuel_stop(eng, o, d, veh, ctx, stations):
 
 
 # ---------------------------------------------------------------- privacy
-def trim_trace(trace, trim_m=300):
-    """Drop points near the start and end of the trip: what is learned about roads never shows where you live or work."""
-    if len(trace) < 4: return []
-    s, e = trace[0], trace[-1]
-    return [[p[0], p[1], p[2]] for p in trace if _m(p, s) > trim_m and _m(p, e) > trim_m]
+def trim_trace(trace, ends, trim_m=300):
+    """Drop points near the start and the destination of the trip: what is learned about roads never shows where you live or work."""
+    return [[p[0], p[1], p[2]] for p in trace if all(_m(p, e) > trim_m for e in ends)]

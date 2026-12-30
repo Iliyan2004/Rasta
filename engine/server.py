@@ -7,6 +7,7 @@ GET   /api/route      o=lat,lon d=lat,lon [vehicle] [driver] [mode=transit] [whe
       /api/scenery at    which 3D areas are around a point    /api/scenery/<n>    one of them
       /api/map/streets|hills/z/x/y    /api/map/houses/x/y    the background map, made on the phone
 POST  /api/probe      {"trace": [[lat, lon, unix time], ...], "vehicle"}      own GPS track -> speeds per road and hour
+      /api/share      {"speeds", "usual"}      what everybody's phones measured -> live traffic and predictions
       /api/better     the rest of the current route -> a clearly faster one, if there is one
       /api/trip_done  {"trip_id", "actual_s", "gps"}    /api/trip_cancel    /api/review    /api/place_edit    /api/fuel_status
 """
@@ -575,7 +576,7 @@ class H(SimpleHTTPRequestHandler):
                 kind, *at = p[9:].split("/"); b = {"houses": houses.tile, "hills": hills.picture, "streets": STREETS.tile}[kind](*map(int, at)); self.send_response(200 if b else 404 if kind == "hills" else 204)
                 self.send_header("Content-Type", "image/png" if kind == "hills" else "application/x-protobuf"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b); return
             if p == "/api/config":   # the Mapbox token (public kind)
-                return self.send_json(read_json("map_config.json", {}))
+                return self.send_json(dict(read_json("map_config.json", {}), map=WORLD.stamp))
             if p == "/api/layer":         # map layers from the engine's road data / POIs
                 s_, w_, n_, e_ = map(float, q["bbox"].split(",")); name = q["name"]
                 if name == "signals":         # one per junction: the map marks one for every arm
@@ -605,9 +606,9 @@ class H(SimpleHTTPRequestHandler):
                 return self.send_json(dict(TR.accuracy(), learned=ENG.calib))
             if p == "/api/forget":            # everything learned from your driving
                 S = WORLD.state()
-                for f in (DriverProfile(q["driver"]).path, TR.LOG, TR.OUT, S.path):
+                for f in (DriverProfile(q["driver"]).path, TR.LOG, TR.OUT, S.path, S.shared_path):
                     if os.path.exists(f): os.remove(f)
-                S.hist.clear(); S.now.clear(); WORLD.eng.calib = {}; S.version += 1; TRIPS.clear()
+                S.hist.clear(); S.now.clear(); S.others.clear(); S.usual.clear(); S.incidents.clear(); ENG.live.live_t[:] = 0; WORLD.eng.calib = {}; S.version += 1; TRIPS.clear()
                 return self.send_json({"ok": True})
             if p == "/api/here":               # where the phone is: its streets, weather and prayer times
                 a = pt(q["at"]); moved = math.hypot(a[0] - core.HERE["at"][0], a[1] - core.HERE["at"][1]) > .1; core.HERE["at"] = a; know(a)
@@ -648,9 +649,11 @@ class H(SimpleHTTPRequestHandler):
                     with open(os.path.join(D, f"tour-{int(body['out']['n'])}.jpg"), "wb") as fh: fh.write(base64.b64decode(body["jpeg"]))
                 return self.send_json({"ok": True})
             if u.path == "/api/probe":
-                trace = F.trim_trace(body["trace"])
+                trace = F.trim_trace(body["trace"], body["trip"]) if "trip" in body else body["trace"]
                 if trace: know(*[p[:2] for p in (trace[0], trace[len(trace) // 2], trace[-1])])
-                return self.send_json(ENG.live.ingest(trace, Context(), body.get("vehicle", "car_petrol")))
+                return self.send_json(ENG.live.ingest(trace, Context(), body.get("vehicle", "car_petrol"), body.get("learn", True)))
+            if u.path == "/api/share":        # what the phones of others measured (web/live.js)
+                return self.send_json(WORLD.state().share(body.get("speeds", []), body.get("usual", {})))
             if u.path == "/api/better":       # while driving: is there a clearly quicker way than the rest of the current route?
                 know(tuple(body["o"]), tuple(body["d"])); return self.send_json(better(body))
             if u.path == "/api/fuel_status":
