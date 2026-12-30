@@ -1,0 +1,11 @@
+/* only for the web app: the line that offers to put Rasta on the home screen */
+#install{position:fixed;z-index:60;left:12px;right:12px;top:var(--top);max-width:536px;margin:0 auto;display:flex;align-items:center;gap:12px;padding:12px 12px 12px 14px;border-radius:20px;background:var(--sheet);box-shadow:var(--shadow)}
+#install img{width:42px;height:42px;border-radius:11px;flex:none}
+#install p{flex:1;margin:0;font-size:15px;line-height:1.3}#install b{display:block;font-size:16px}
+#install button{min-height:44px;padding:0 14px;border-radius:14px;font-weight:700;flex:none}
+#install .yes{background:var(--act);color:#fff}#install .no{color:var(--sub);padding:0 6px}
+body.navigating #install{display:none}
+
+/* what is shared, before the browser asks for the location */
+#told{position:fixed;z-index:61;left:12px;right:12px;bottom:var(--bot);max-width:536px;margin:0 auto;padding:18px;border-radius:24px;background:var(--sheet);box-shadow:var(--shadow)}
+#told p{margin:0 0 14px;font-size:16px;line-height:1.4}

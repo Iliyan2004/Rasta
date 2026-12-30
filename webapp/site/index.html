@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Rasta: navigation for all of Pakistan</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Maps, search and spoken directions for all of Pakistan. Open Rasta in your browser, or download the Android app and drive without internet.">
+<meta name="theme-color" content="#2446e8">
+<link rel="icon" href="/site/icon-192.png"><link rel="apple-touch-icon" href="/site/icon-180.png">
+<link rel="preload" href="/site/lexend.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Lexend;src:url(/site/lexend.woff2) format("woff2");font-weight:400 800;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1323);--ink:light-dark(#101936,#eef2ff);--sub:light-dark(#4b5677,#a9b4d6);--line:light-dark(#dfe5f3,#27325a);--link:light-dark(#2446e8,#93a8ff);--cobalt:#2446e8;--tile:#12b5ac;--band:light-dark(#e2f6f4,#0f2b36)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 Lexend,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding-inline:max(20px,env(safe-area-inset-left))}
+a{color:var(--link)}h1,h2,h3,p{margin:0}
+h1{font-size:clamp(36px,5.2vw,60px);line-height:1.05;font-weight:750;letter-spacing:-.03em;text-wrap:balance}
+h2{font-size:clamp(28px,3.4vw,40px);line-height:1.12;font-weight:700;letter-spacing:-.025em;text-wrap:balance}
+h3{font-size:20px;line-height:1.25;font-weight:650}
+:focus-visible{outline:3px solid var(--tile);outline-offset:3px;border-radius:6px}
+.hero{background:var(--cobalt);color:#fff;overflow:hidden}
+.brand{display:flex;align-items:center;gap:12px;padding-top:22px;font-weight:700;font-size:21px}.brand img{width:42px;height:42px;border-radius:11px;box-shadow:0 0 0 1px #ffffff40}
+.first{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);gap:40px;align-items:center}
+.say{padding-block:44px 64px}.say>p{margin-top:18px;font-size:19px;max-width:34em;color:#e3e9ff}
+.ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:32px}
+.way{display:flex;flex-direction:column;gap:6px;padding:20px;border-radius:22px;text-decoration:none;color:#101936;background:#fff;transition:transform .16s}
+.way.apk{background:#101936;color:#fff}.way:hover{transform:translateY(-3px)}
+.way svg{width:30px;height:30px;margin-bottom:6px}.way b{font-size:20px;line-height:1.2;font-weight:700}.way span{font-size:15px;line-height:1.4;color:#4b5677}.way.apk span{color:#b9c4ea}
+.way.off{opacity:.65;pointer-events:none}
+.hint{margin-top:16px!important;font-size:15px!important}.hint:empty{display:none}
+.phones{position:relative;align-self:end;height:clamp(430px,46vw,600px)}
+.ph{border-radius:44px;border:9px solid #0b1130;background:#0b1130;overflow:hidden;box-shadow:0 26px 50px #0b11305c}.ph img{display:block;width:100%;height:auto;border-radius:34px}
+.phones .ph{position:absolute;width:56%}.phones .a{right:0;top:18px}.phones .b{left:0;top:110px}
+section{padding-block:clamp(52px,7vw,92px)}
+table{width:100%;border-collapse:collapse;margin-top:28px;font-size:17px}th,td{text-align:start;padding:15px 18px 15px 0;border-bottom:1px solid var(--line);vertical-align:top}
+thead th{font-size:19px;font-weight:700}tbody th{font-weight:400;color:var(--sub);width:27%}
+.big{background:var(--band)}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-top:30px}.facts b{display:block;font-size:clamp(30px,4.4vw,54px);line-height:1.05;font-weight:750;letter-spacing:-.03em}.facts span{color:var(--sub)}
+.shots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,3vw,40px);margin-top:44px}.shots figure{margin:0}.shots .ph{height:clamp(300px,42vw,500px);border-width:7px;border-radius:36px}.shots .ph img{border-radius:28px}.shots figcaption{margin-top:14px;color:var(--sub);font-size:16px}
+.how{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px}
+ol{margin:18px 0 0;padding:0;list-style:none;counter-reset:n}li{counter-increment:n;position:relative;padding:0 0 16px 46px}li::before{content:counter(n);position:absolute;left:0;top:-1px;width:30px;height:30px;border-radius:10px;background:var(--cobalt);color:#fff;font-weight:700;font-size:15px;display:grid;place-items:center}
+.how h3{margin-top:26px}.how h2+h3{margin-top:22px}.note{color:var(--sub);font-size:16px;margin-top:6px}
+.priv{border-top:1px solid var(--line)}.priv .how p{margin-top:14px;color:var(--sub)}
+footer{background:#101936;color:#c3cdef;font-size:15px;padding-block:34px}footer a{color:#fff}footer p+p{margin-top:8px}
+@media(max-width:860px){
+  .first{grid-template-columns:minmax(0,1fr);gap:0}.say{padding-block:30px 34px}.phones{height:min(96vw,460px);max-width:480px;width:100%;margin-inline:auto}.phones .a{top:0}.phones .b{top:66px}
+  .how{grid-template-columns:minmax(0,1fr);gap:44px}.shots{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin-inline:-20px;padding-inline:20px}.shots figure{flex:0 0 62%;scroll-snap-align:center}.shots .ph{height:auto}}
+@media(max-width:560px){.ways{grid-template-columns:minmax(0,1fr)}.say>p{font-size:17px}table{font-size:15px}th,td{padding-right:10px}thead th{font-size:16px}tbody th{width:25%}.facts{grid-template-columns:minmax(0,1fr);gap:18px}.ph{border-radius:34px;border-width:7px}.ph img{border-radius:27px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.way{transition:none}}
+</style></head><body>
+<header class="hero"><div class="wrap">
+  <div class="brand"><img src="/site/icon-192.png" alt="" width="42" height="42">Rasta</div>
+  <div class="first">
+    <div class="say">
+      <h1>Find your way anywhere in Pakistan</h1>
+      <p>Maps, search and turn-by-turn directions in Urdu and English, from Karachi to Gilgit.</p>
+      <div class="ways">
+        <a class="way" id="web" href="/app/"><svg viewBox="0 0 24 24" fill="none" stroke="#2446e8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3.6 6 3.6 9S15 18 12 21c-3-3-3.6-6-3.6-9S9 6 12 3z"/></svg>
+          <b>Use the web app</b><span>iPhone and Android. Nothing to download. Needs internet.</span></a>
+        <a class="way apk" id="apk" href="/download/Rasta.apk" data-ready="__APK__"><svg viewBox="0 0 24 24" fill="none" stroke="#5fe0d8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 20h16"/></svg>
+          <b>Download for Android</b><span id="apkText">APK, __MB__ MB. Finds routes without internet.</span></a>
+      </div>
+      <p class="hint" id="hint" role="status"></p>
+    </div>
+    <div class="phones"><div class="ph b"><img src="/site/shot-drive.webp" width="640" height="1385" alt="Rasta during a drive: turn left in 70 metres, with the route coloured by traffic"></div><div class="ph a"><img src="/site/shot-lahore.webp" width="640" height="1385" alt="The Badshahi Mosque in Lahore in 3D on Rasta's map"></div></div>
+  </div>
+</div></header>
+<main>
+<section><div class="wrap"><h2>Which one is for you?</h2>
+  <table><thead><tr><td></td><th scope="col">Web app</th><th scope="col">Android app</th></tr></thead><tbody>
+    <tr><th scope="row">Works on</th><td>iPhone, Android and computers</td><td>Android 8 or newer, 64-bit</td></tr>
+    <tr><th scope="row">Space needed</th><td>Very little</td><td>About 1.5 GB free</td></tr>
+    <tr><th scope="row">No internet</th><td>Shows only map areas you have already seen</td><td>Map, search and routes all work</td></tr>
+    <tr><th scope="row">Screen off</th><td>Guidance stops, so keep Rasta open</td><td>Guidance carries on</td></tr>
+    <tr><th scope="row">Best for</th><td>Trying Rasta, and iPhones</td><td>Daily driving and long trips</td></tr>
+  </tbody></table></div></section>
+<section class="big"><div class="wrap"><h2>The whole country, down to the side streets</h2>
+  <div class="facts"><div><b>2.8 million</b><span>pieces of road</span></div><div><b>396,000</b><span>places to search</span></div><div><b>51 million</b><span>buildings in 3D</span></div></div>
+  <div class="shots">
+    <figure><div class="ph"><img loading="lazy" src="/site/shot-karachi.webp" width="640" height="1385" alt="Clifton, Karachi, in 3D"></div><figcaption>See the city in 3D before you get there</figcaption></figure>
+    <figure><div class="ph"><img loading="lazy" src="/site/shot-routes.webp" width="640" height="1385" alt="Three routes to Faisal Mosque with times and fuel cost"></div><figcaption>Compare routes by time and fuel cost</figcaption></figure>
+    <figure><div class="ph"><img loading="lazy" src="/site/shot-night.webp" width="640" height="1385" alt="A route through Lahore in dark colours"></div><figcaption>Dark colours for driving at night</figcaption></figure>
+  </div></div></section>
+<section id="install"><div class="wrap how">
+  <div><h2>Add the web app to your home screen</h2>
+    <h3>On an iPhone</h3><ol><li>Open the <a href="/app/">web app</a> in Safari.</li><li>Tap Share, then Add to Home Screen.</li><li>Open Rasta from its icon and allow your location.</li></ol>
+    <h3>On Android</h3><ol><li>Open the <a href="/app/">web app</a> in Chrome.</li><li>Tap Add when Rasta offers it, or use the menu and choose Add to Home screen.</li></ol></div>
+  <div><h2>Install the Android app</h2>
+    <h3>From the download</h3><ol><li>Download the APK, on Wi-Fi if you can.</li><li>Open it from your notifications or the Downloads folder.</li><li>If Android asks, allow installs from this source, then tap Install.</li><li>Open Rasta and allow your location. The first start takes longer, because it unpacks the map.</li></ol>
+    <p class="note">Android may warn you because Rasta does not come from the Play Store. Only install it from this page.</p></div>
+</div></section>
+<section class="priv"><div class="wrap"><h2>Where your data goes</h2><div class="how">
+  <div><h3>Web app</h3><p>Your position, searches and trips are sent to the Rasta server to be answered, and are not stored there. Saved places, ratings and reports stay in your browser.</p></div>
+  <div><h3>Android app</h3><p>Routes and searches are worked out on your phone. Saved places and what it learns from your drives stay there too.</p></div></div>
+  <p class="note" style="margin-top:22px">With internet, both also use Mapbox for traffic and satellite pictures, Open-Meteo for weather, and OpenStreetMap-based search for places Rasta does not know.</p>__LIVE__</div></section>
+</main>
+<footer><div class="wrap"><p>Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://overturemaps.org">Overture Maps</a>, Foursquare Open Source Places, NASA SRTM and Mapillary. Drawn with Mapbox GL JS.</p>
+  <p>Rasta gives advice only. Road signs, the law and what you see on the road come first.</p></div></footer>
+<script>{
+  const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||navigator.maxTouchPoints>1&&/Macintosh/.test(navigator.userAgent),android=/Android/.test(navigator.userAgent),apk=document.getElementById('apk'),hint=document.getElementById('hint');
+  if(apk.dataset.ready!=='yes'){apk.classList.add('off');apk.removeAttribute('href');document.getElementById('apkText').textContent='Coming soon.'}
+  else if(ios)hint.textContent='You are on an iPhone or iPad, so the web app is the one for you.';
+  else if(!android)hint.textContent='The APK is for Android phones. Open this page on your phone to install it.';
+  apk.addEventListener('click',()=>{if(android){hint.innerHTML='Downloading. When it is done, follow the <a href="#install" style="color:#fff">steps to install it</a>.'}});
+}</script>
+</body></html>

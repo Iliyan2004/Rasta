@@ -1,0 +1,43 @@
+plugins { id "com.android.application" }
+
+// The folder build.py works in: tools, the packed engine and the signing key. Outside the project.
+def work = System.getenv("RASTA_WORK")
+if (!work) throw new GradleException("Start the build with: python android/build.py")
+layout.buildDirectory = file("$work/build")
+
+def key = new Properties()
+file("$work/signing/key.properties").withInputStream { key.load(it) }
+
+android {
+    namespace = "app.rasta.islamabad"
+    compileSdk = 36
+    defaultConfig {
+        applicationId = "app.rasta.islamabad"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.1"
+        manifestPlaceholders = [login: System.getenv("RASTA_LOGIN") ?: "app.rasta.islamabad.login"]
+    }
+    sourceSets {
+        main {
+            assets.srcDirs = ["$work/out/assets"]
+            jniLibs.srcDirs = ["$work/out/jniLibs"]
+        }
+    }
+    androidResources { noCompress += ["bin", "zip", "json"] }
+    packaging { jniLibs { keepDebugSymbols += ["**/*.so"] } }
+    signingConfigs {
+        release {
+            storeFile = file("$work/signing/rasta.jks")
+            storePassword = key.password
+            keyAlias = "rasta"
+            keyPassword = key.password
+        }
+    }
+    buildTypes { release { signingConfig = signingConfigs.release; minifyEnabled = false } }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds = false }
+}
+
+dependencies { implementation "androidx.webkit:webkit:1.15.0" }

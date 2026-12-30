@@ -1,0 +1,10 @@
+*
+!rust/cch
+rust/cch/target
+!tools/get_data.sh
+!engine
+!web
+!webapp
+!data/transit_lines.json
+!data/cars
+**/__pycache__
