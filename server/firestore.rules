@@ -1,5 +1,5 @@
 // Who may read and write what on Rasta's shared server (Firestore). Paste into the Firebase console: Firestore Database > Rules > Publish.
-// tests/test_carpool.py tries them out. Everything that is not allowed here is refused.
+// tests/test_carpool.py and tests/test_live.py try them out. Everything that is not allowed here is refused.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -55,6 +55,40 @@ service cloud.firestore {
           && place(request.resource.data.pick) && place(request.resource.data.drop) && text(request.resource.data.phone, 20);
         allow delete: if known() && of().driver == me();
       }
+    }
+
+    // ---- Live: everybody who agreed to share. Each phone has a nameless account for this, new every day.
+    // Rasta's owner: a document owners/<e-mail address of their Google account> or owners/<code of their phone>, made by hand in the console
+    function mail() { return known() && request.auth.token.get('email_verified', false) == true && request.auth.token.get('email', '') != ''; }
+    function owner() { return known() && (exists(/databases/$(database)/documents/owners/$(me())) || mail() && exists(/databases/$(database)/documents/owners/$(request.auth.token.email))); }
+    match /owners/{who} { allow get: if known() && (who == me() || mail() && who == request.auth.token.email); }
+
+    // where a phone is now. Only the last position is kept, only the owner can see it
+    match /live/{who} {
+      function l() { return request.resource.data; }
+      function now() { return request.time.toMillis(); }
+      allow read: if owner();
+      allow create, update: if known() && who == me() && only(['at', 'p', 'v', 'h', 'm']) && whole(l().at, now() - 300000, now() + 300000) && place(l().p)
+        && whole(l().v, 0, 250) && whole(l().h, -1, 360) && text(l().m, 12) && (resource == null || l().at >= resource.data.at + 15000);
+      allow delete: if known() && who == me() || owner();
+    }
+
+    // how fast roads were in the last minutes, measured by one phone: for everybody around
+    match /speeds/{who} {
+      function s() { return request.resource.data; }
+      allow get: if known();
+      allow list: if known() && request.query.limit <= 50;
+      allow create, update: if known() && who == me() && only(['at', 'cells', 'roads']) && whole(s().at, request.time.toMillis() - 300000, request.time.toMillis() + 300000)
+        && s().cells is list && s().cells.size() <= 20 && text(s().roads, 8000) && (resource == null || s().at >= resource.data.at + 60000);
+      allow delete: if known() && who == me() || owner();
+    }
+
+    // the usual speed of roads in one hour of the week, in one square: a sum over all drives, without any trace of who drove
+    match /usual/{square} {
+      allow get: if known();
+      allow create: if known() && request.resource.data.size() <= 80;
+      allow update: if known() && request.resource.data.keys().hasAll(resource.data.keys()) && request.resource.data.diff(resource.data).affectedKeys().size() <= 80;
+      allow delete: if owner();
     }
 
     // complaints: written by the app, read only in the Firebase console

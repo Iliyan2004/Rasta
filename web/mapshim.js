@@ -127,7 +127,11 @@
     x.fillStyle = '#fff'; x.beginPath(); x.moveTo(54, 32); x.lineTo(14, 6); x.lineTo(14, 22); x.lineTo(34, 32); x.lineTo(14, 42); x.lineTo(14, 58); x.closePath(); x.fill();
     return x.getImageData(0, 0, 64, 64);
   }
-  function addPins(ml) { if (!ml.hasImage('chev')) ml.addImage('chev', chevron(), {pixelRatio: 2}); for (const [k, [icon, col]] of Object.entries(PINS)) if (!ml.hasImage('pin-' + k)) { const {img, R} = pinImage(icon, col); ml.addImage('pin-' + k, img, {pixelRatio: R}); const d = dotImage(icon, col); ml.addImage('poi-' + k, d.img, {pixelRatio: d.R}); } }
+  let drawn = null;       // drawn once: Mapbox holds on to the pictures of every map it has shown, so each change of map gets the same ones
+  function addPins(ml) {
+    if (!drawn) { drawn = [['chev', chevron(), 2]]; for (const [k, [icon, col]] of Object.entries(PINS)) for (const [n, {img, R}] of [['pin-', pinImage(icon, col)], ['poi-', dotImage(icon, col)]]) drawn.push([n + k, img, R]); }
+    for (const [id, {width, height, data}, pixelRatio] of drawn) if (!ml.hasImage(id)) ml.addImage(id, {width, height, data: data.buffer}, {pixelRatio});       // from a buffer Mapbox makes no copy
+  }
   // In every frame Mapbox works out which tiles are in view, separately for each source, and leaves a lot of memory to clean up. Most
   // sources ask the same question, so the answer for a view is kept until the view changes. Each source gets its own copy.
   function shareTiles(proto) {

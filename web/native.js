@@ -6,7 +6,7 @@ const Native = (() => {
   const port = window.webkit && webkit.messageHandlers && webkit.messageHandlers.rasta;
   const phone = window.RASTA || {};                 // set by the app before the page loads: {urdu, hindi: is that voice installed?}
   const tell = (what, data) => port && port.postMessage(Object.assign({what}, data));
-  let onFix = null;
+  let onFix = null, onProof = null;
 
   // Where the iPhone has no Urdu voice: the guidance phrases are the same words in Hindi, so the Hindi voice reads them, respelled.
   const HI = {'دائیں': 'दाएँ', 'بائیں': 'बाएँ', 'مڑیں': 'मुड़ें', 'یو': 'यू', 'ٹرن': 'टर्न', 'لیں': 'लें', 'سیدھا': 'सीधा', 'چلتے': 'चलते', 'رہیں': 'रहें', 'روانہ': 'रवाना', 'ہوں': 'हों',
@@ -36,6 +36,9 @@ const Native = (() => {
       const u = new SpeechSynthesisUtterance(v.text); u.lang = v.lang; speechSynthesis.cancel(); speechSynthesis.speak(u);
     },
     share(text, url) { port ? tell('share', {text, url}) : navigator.share && navigator.share({text, url}).catch(() => {}); },
+    // Google's sign-in sheet: gives Google's signed note, or fails with "cancelled", "refused", …
+    login(client) { return new Promise((ok, no) => { if (!port) return no(Error('only in the app')); onProof = r => r.proof ? ok(r.proof) : no(Error(r.error)); tell('login', {client}); }); },
+    signed(r) { const f = onProof; onProof = null; if (f) f(r); },          // called by the app
     remind(at, text) { tell('remind', {at, text}); },          // at: unix seconds; null text takes the reminder back
     // the drive: keeps the screen on and location running, and lets the app speak the turns itself while another app is in front
     drive(route) { tell('drive', {route}); },

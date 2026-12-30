@@ -16,31 +16,8 @@ const Carpool = (() => {
   const code = id => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 9000; return String(1000 + h); };
 
   // =================================================================== the server
-  const enc = v => v === null ? {nullValue: null} : typeof v === 'string' ? {stringValue: v} : typeof v === 'boolean' ? {booleanValue: v} : Array.isArray(v) ? {arrayValue: {values: v.map(enc)}}
-    : Number.isInteger(v) ? {integerValue: String(v)} : {doubleValue: v};
-  const dec = f => Object.fromEntries(Object.entries(f || {}).map(([k, v]) => [k, 'integerValue' in v ? +v.integerValue : 'arrayValue' in v ? (v.arrayValue.values || []).map(x => dec({x}).x) : Object.values(v)[0]]));
   function firestore(C) {
-    const docs = `projects/${C.project}/databases/(default)/documents`, root = `${C.host || 'https://firestore.googleapis.com'}/v1/${docs}`;
-    let me_ = LS.get('poolLogin', null), going = null;
-    const send = async (url, body, token) => {
-      const r = await fetch(url, {method: body ? 'POST' : 'GET', headers: Object.assign({}, body && {'Content-Type': 'application/json'}, token && {Authorization: 'Bearer ' + token}), body: body && JSON.stringify(body)}), j = await r.json().catch(() => ({}));
-      if (!r.ok) throw Object.assign(Error((Array.isArray(j) ? j[0] : j).error?.message || r.status), {code: r.status}); return j;
-    };
-    // nobody signs up: every phone gets a nameless account of its own the first time
-    async function login() {
-      if (me_ && me_.till > Date.now() + MIN) return me_;
-      const fresh = () => send(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${C.key}`, {returnSecureToken: true});
-      const j = me_ ? await send(`https://securetoken.googleapis.com/v1/token?key=${C.key}`, {grant_type: 'refresh_token', refresh_token: me_.refresh}).catch(e => { if (e.code === 400) return fresh(); throw e; }) : await fresh();
-      me_ = {token: j.id_token || j.idToken, refresh: j.refresh_token || j.refreshToken, uid: j.user_id || j.localId, till: Date.now() + 1000 * (j.expires_in || j.expiresIn)}; LS.set('poolLogin', me_); return me_;
-    }
-    const who = () => going = going || login().finally(() => going = null);
-    const ask = async (path, body) => send(root + path, body, (await who()).token);
-    const get = path => ask('/' + path).then(d => dec(d.fields)).catch(e => { if (e.code === 404) return null; throw e; });
-    const make = (path, o) => ({update: {name: `${docs}/${path}`, fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, enc(v)]))}, currentDocument: {exists: false}});
-    const change = (path, o) => Object.assign(make(path, o), {updateMask: {fieldPaths: Object.keys(o)}, currentDocument: {exists: true}});
-    const drop = path => ({delete: `${docs}/${path}`}), commit = writes => ask(':commit', {writes});
-    const query = async (from, filters, limit) => (await ask(':runQuery', {structuredQuery: {from: [{collectionId: from}], limit, where: {compositeFilter: {op: 'AND', filters: filters.map(([f, op, v]) => ({fieldFilter: {field: {fieldPath: f}, op, value: enc(v)}}))}}}}))
-      .filter(x => x.document).map(x => Object.assign(dec(x.document.fields), {id: x.document.name.split('/').pop()}));
+    const {who, get, make, change, drop, commit, query} = Cloud(C, 'poolLogin');
     return {
       uid: async () => (await who()).uid,
       find: cells => query('offers', [['cells', 'ARRAY_CONTAINS_ANY', cells]], 30),

@@ -12,6 +12,17 @@
 </head><body>
 <div id="map"></div>
 
+<!-- ============ the very first start: sign in, or go on without ============ -->
+<section id="welcome" aria-label="Welcome to Rasta" hidden>
+  <div class="hello"><img src="icon.png" alt=""><h1>Rasta</h1><p>Every road in Pakistan, even without internet</p></div>
+  <div class="ways"><button class="btn wide google" id="wIn"></button><button class="btn wide" id="wSkip">Skip</button>
+    <p class="note">Rasta shares road speeds and your position without your name, for live traffic. You can switch this off under You.</p></div>
+</section>
+<script>
+  // once, before the first question about the location; not on a drive that goes on, nor in a test run
+  { const has = k => localStorage[k] && localStorage[k] !== 'null'; document.getElementById('welcome').hidden = !(CFG.carpool && CFG.carpool.google) || has('welcomed') || has('driving') && Date.now() - JSON.parse(localStorage.driving).ts < 20 * 60e3 || /"email"/.test(localStorage.poolLogin) || /tour=/.test(location.search); }
+</script>
+
 <!-- ============ on the map ============ -->
 <div id="badge" class="layer" hidden></div>
 <button id="compass" class="layer card round" aria-label="Point north" hidden><span></span></button>
@@ -80,6 +91,7 @@
 </div>
 <div id="navFabs" class="layer" hidden>
   <button class="card round go" id="recenterBtn" aria-label="Back to my position" data-ic="navigation-arrow" hidden></button>
+  <button class="card round" id="navLayersBtn" aria-label="What the map shows" data-ic="stack"></button>
   <button class="card round" id="muteBtn" aria-label="Voice"></button>
   <button class="card round" id="reportBtn" aria-label="Report something" data-ic="warning"></button>
 </div>
@@ -109,10 +121,12 @@
 <script>Icons.fill(document);</script>
 <script src="app.js"></script>
 <script src="features.js"></script>
+<script src="cloud.js"></script>
 <script src="settings.js"></script>
 <script src="mycar.js"></script>
 <script src="home.js"></script>
 <script src="carpool.js"></script>
+<script src="live.js"></script>
 <script src="google.js"></script>
 <script src="mesh3d.js"></script>
 <script src="street3d.js"></script>

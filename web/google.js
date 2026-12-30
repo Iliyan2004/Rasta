@@ -1,35 +1,29 @@
 // Rasta: Google's places and live traffic, on Rasta's own map: in search, nearby and place details, and as the time and the colours of your
-// route. Needs internet and your own key (kept in this phone's settings, never in the code); without them Rasta uses its own data.
+// route. Needs internet and a key ("google_key" in data/map_config.json, never in the code); without them Rasta uses its own data.
 // For private tests only: Google's terms forbid its content on another map, saving it and reading it aloud. Take this file out before Rasta
 // is given to anybody else.
 'use strict';
 
 const Google = (() => {
-  // Requests a day: together below the 100 a Demo Key has for each service (places = search + around + place; routes = colour), and in a
+  // Requests a day and phone: together below the 100 a Demo Key has for each service (places = search + around + place; routes = colour), and in a
   // month below what a normal key has free (1,000 place details and coloured routes, 5,000 searches)
   const MOST = {search: 45, around: 24, place: 26, colour: 30};
-  const key = () => LS.get('googleKey', '');
+  const key = () => (window.CFG && CFG.google_key) || '';      // the same for every phone: data/map_config.json
   // Google counts its days in California
   const day = () => new Date().toLocaleDateString('en-CA', {timeZone: 'America/Los_Angeles'});
   const used = () => { const c = LS.get('googleUsed', {}); return c.day === day() ? c : {day: day()}; };
   function take(what) { const c = used(); if ((c[what] || 0) >= MOST[what]) return false; c[what] = (c[what] || 0) + 1; LS.set('googleUsed', c); return true; }
   const full = what => LS.set('googleUsed', Object.assign(used(), {[what]: MOST[what]}));
-  const why = (e, what) => { const t = String(e && e.message || e); if (/RESOURCE_EXHAUSTED|quota|429/i.test(t)) { full(what); return 'Today\'s free Google requests are used up. Rasta goes on with its own data.'; }
-    return /DENIED|not authorized|API key|403/i.test(t) ? 'Google did not accept the key. Check it in the settings.' : ''; };
-  function setKey(k) {
-    if (k && !/^[\w.-]{20,200}$/.test(k)) return toast('This doesn\'t look like a Google key');
-    LS.set('googleKey', k); done(k ? 'Key saved' : 'Key removed'); refresh();
-  }
 
-  const on = () => !!(key() && S.google !== false);
-  let told = 0;
+  const on = () => !!key();
   async function ask(what, url, mask, body) {
-    if (!take(what)) throw Error('quota');
+    if (Date.now() < closed || !take(what)) throw Error('quota');
     const r = await fetch(url, {method: body ? 'POST' : 'GET', headers: Object.assign({'X-Goog-Api-Key': key(), 'X-Goog-FieldMask': mask}, body && {'Content-Type': 'application/json'}), body: body && JSON.stringify(body)}).catch(e => { const c = used(); if (c[what]) LS.set('googleUsed', Object.assign(c, {[what]: c[what] - 1})); throw e; }), j = await r.json();      // without internet nothing was used
     if (!r.ok) throw Error(`${r.status} ${j.error && j.error.status} ${j.error && j.error.message}`); return j;
   }
-  // Rasta goes on without Google; say why, but not again and again
-  const failed = (e, what) => { const t = why(e, what); if (t && Date.now() - told > 600e3) { told = Date.now(); toast(t, 5000); } return null; };
+  // Rasta goes on without Google; nothing to say about it. Refused or used up: not again for a while
+  let closed = 0;
+  const failed = (e, what) => { const t = String(e && e.message || e); if (/RESOURCE_EXHAUSTED|429/.test(t)) full(what); else if (/^40[13]/.test(t)) { closed = Date.now() + 3600e3; console.warn('google', t.slice(0, 160)); } return null; };
   const PLACES = 'https://places.googleapis.com/v1/places', FACTS = 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.primaryTypeDisplayName';
   const circle = ([la, lo], radius) => ({circle: {center: {latitude: la, longitude: lo}, radius}});
   const ours = a => (a.places || []).filter(p => p.location && p.displayName).map(p => ({name: p.displayName.text, lat: p.location.latitude, lon: p.location.longitude, cat: 'poi', gid: p.id, address: p.formattedAddress || '',
@@ -112,5 +106,5 @@ const Google = (() => {
   setInterval(() => { onTheWay(); }, 10000);
   map.on('moveend', () => { clearTimeout(aroundT); aroundT = setTimeout(around, 700); });
   const refresh = () => { if (on()) around(); else { lyG.clearLayers(); seen.clear(); } };
-  return {key, setKey, used, MOST, on, find, same, facts, plan, refresh};
+  return {used, MOST, on, find, same, facts, plan, refresh};
 })();
