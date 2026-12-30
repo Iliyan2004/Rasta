@@ -20,7 +20,7 @@
 </section>
 <script>
   // once, before the first question about the location; not on a drive that goes on, nor in a test run
-  { const has = k => localStorage[k] && localStorage[k] !== 'null'; document.getElementById('welcome').hidden = !(CFG.carpool && CFG.carpool.google) || has('welcomed') || has('driving') || /"email"/.test(localStorage.poolLogin) || /tour=/.test(location.search); }
+  { const has = k => localStorage[k] && localStorage[k] !== 'null'; document.getElementById('welcome').hidden = !(CFG.carpool && CFG.carpool.google) || has('welcomed') || has('driving') && Date.now() - JSON.parse(localStorage.driving).ts < 20 * 60e3 || /"email"/.test(localStorage.poolLogin) || /tour=/.test(location.search); }
 </script>
 
 <!-- ============ on the map ============ -->
