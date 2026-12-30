@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Rasta shows where you are, guides you along the route and learns how fast the roads really are. If you join live traffic, road speeds and your position are shared without your name.</string>
+	<string>Rasta shows where you are, guides you along the route and learns how fast the roads really are. While Rasta is open, road speeds and your position are shared without your name, for live traffic. You can switch that off under You.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>

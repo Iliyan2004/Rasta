@@ -244,7 +244,7 @@ function arrived(p) {
 function bearing(a, b) { const y = Math.sin((b[1] - a[1]) * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180);
   const x = Math.cos(a[0] * Math.PI / 180) * Math.sin(b[0] * Math.PI / 180) - Math.sin(a[0] * Math.PI / 180) * Math.cos(b[0] * Math.PI / 180) * Math.cos((b[1] - a[1]) * Math.PI / 180);
   return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; }
-drawMe(); startGPS();
+drawMe(); if ($('welcome').hidden) startGPS();
 map.on('rotate', () => { $('compass').hidden = Math.abs(map.getBearing()) < 1 && !Nav.active;
   $('compass').firstChild.style.transform = `rotate(${-map.getBearing()}deg)`; });
 $('compass').onclick = () => { if (Nav.active) { Nav.follow = false; $('recenterBtn').hidden = false; } map.northUp(); };
@@ -945,7 +945,7 @@ const Nav = {
   script() {
     const L_ = lang(), v = t => Native.voice(t, L_), st = this.route.steps, end = s => s.kind === 'arrive' || /^Arrive/.test(s.text || '');
     // for the lock screen and the small window (App/RideShow.swift): the turns, and when each step is reached
-    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, pace: [Pace.near, Pace.far], window: S.window !== false,
+    const base = {coords: this.route.coords, says: [], to: to ? to.name : '', demo: this.simulating, pace: [Pace.near, Pace.far], window: true,
       turns: st.slice(1).map(s => ({at: s.d ?? this.total, kind: end(s) ? 'arrive' : ICON[s.kind] && s.kind !== 'start' ? s.kind : 'straight', road: stepLabel(s)})),
       times: (this.due(0), this.route.dues)};
     if (S.voice === 'off') return base;

@@ -21,7 +21,7 @@ Finished drives teach it how fast each road is at each hour and how far off its 
 (switch: "Learn from my drives"; holding "Hold to forget everything" for two seconds deletes it; push a trip, a saved or a recent place to the left to delete only that one). Demo drives teach nothing, are not kept in My trips, and switch off when the app is opened again. For live traffic and places it does not
 know, the app asks Mapbox, TomTom and OpenStreetMap search, which then see the start and end, the words or the spot asked for.
 
-**Live** is for those who say yes when Rasta asks (switch: "Live traffic"). While the app is open, the phone sends how fast the roads under it are and where it is, without a name, and gets the
+**Live** is on for everybody (switch: "Live traffic" under You); the first screen says so. While the app is open, the phone sends how fast the roads under it are and where it is, without a name, and gets the
 speeds everybody else measured. Other phones see only road speeds. Only the app's owner sees the positions, as dots; only the last one is kept, and the first and last 300 m of a trip are left out.
 The nameless account behind it is new every day. Switching it off removes the dot and the speeds; the sums per road, which name nobody, stay.
 
@@ -30,9 +30,9 @@ The nameless account behind it is new every day. Switching it off removes the do
 |---|---|
 | `App/` | the iPhone side in Swift: start-up, location, voice, sharing, reminders, and guidance while another app is in front |
 | `Card/` | the card on the lock screen during a drive |
-| `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone, `google.js` adds Google's places and live traffic (private tests only; needs your own Google key, entered in the app's settings) |
+| `web/` | the screens: map, search, directions, navigation, 3D roads. `style.js` draws the map and the buildings, `landmarks.js` the landmarks; `native.js` talks to the iPhone, `google.js` adds Google's places and live traffic (private tests only; needs `"google_key"` in `data/map_config.json`: one key for every phone, so set daily limits for it in the Google Cloud console) |
 | `web/carpool.js`, `server/` | carpool: offering and asking for seats; `server/firestore.rules` says who may read what on the shared server (Firebase, free plan). Its project goes into `data/map_config.json` as `"carpool": {"project": …, "key": …}`; without it the screens show examples |
-| `web/live.js`, `web/cloud.js` | Live: sharing positions and road speeds, and the owner's live map; `cloud.js` talks to the shared server. The owner's app has `"owner": true` in the `"carpool"` part of `data/map_config.json`, and the server a document `owners/<e-mail address>` made by hand in the Firebase console |
+| `web/live.js`, `web/cloud.js` | Live: sharing positions and road speeds; `cloud.js` talks to the shared server. Whoever has a document `owners/<e-mail address>` there (made by hand in the Firebase console) and signs in with that address sees everybody as dots on the map |
 | `App/Login.swift` | signing in with Google (a choice): `"google": "<iOS client ID>"` in the same place switches it on, after Google is switched on under Authentication in the Firebase console. Signing in with Apple needs a paid developer account |
 | `engine/` | the engine in Python. `main.py` starts it, `server.py` answers the screens, `world.py` loads the streets you need, `core.py` has the travel-time model and routes |
 | `rust/cch/` | the fast router; built copies for iPhone and simulator are in `libraries/Router.xcframework` |
